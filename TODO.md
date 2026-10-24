@@ -33,8 +33,11 @@ Day 3 -> rerun binding energies after EQU charge fix
 Day 4 -> drafted; uses FastDesign, catalytic residues fixed, oxyanion hole checked in PyMOL
 Day 4 -> verify FastDesign import + per-run timing on MaRC3a; confirm 10 designs fit the session
 Day 4 -> rerun after EQU charge fix
-Day 5 -> concept; two-stage funnel: MPNN ranks many, Boltz-2 on top 3 only (knob up to 5)
-Day 5 -> need MPNN conda env name + script path on MaRC3a before writing subprocess calls
+Day 5 -> drafted; LigandMPNN only, no ProteinMPNN, no comparison
+Day 5 -> CONFIRM MPNN_ENV + MPNN_DIR in section 0 (currently ligandmpnn + /opt/LigandMPNN)
+Day 5 -> verify LigandMPNN flag names (--redesigned_residues, --batch_size) + FASTA header fields
+Day 5 -> ASH103 renamed to ASP for MPNN only; check MPNN accepts the relaxed holo PDB
+Day 5 -> funnel: 30 sequences ranked, Boltz-2 on top 3 (N_PREDICT knob, up to 5)
 Day 6 -> drafted; test on MaRC3a GPU, 5 ns timing, rerun after EQU charge fix
 Day 7 -> concept
 Day 8 -> concept
