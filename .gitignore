@@ -1,0 +1,11 @@
+# Working directories. Everything inside them is produced by the notebooks,
+# so students regenerate it and it does not belong in the repository.
+/*/
+!/Input_Files/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Python
+__pycache__/
+*.pyc
