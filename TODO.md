@@ -28,6 +28,8 @@ Days
 Day 1 -> concept; plan last, once Days 2-9 fix which skills are needed
 Day 2 -> done in principle; check if it runs
 Day 2 -> 2 predictions core, 3 in extras; E3 is Y16F but script/notes said D40N -> decide which
+Day 2 -> assign presentation topics here (after Day 1 intro lecture); Day 1 not a topic
+Day 2 -> decide how 6 method days (2-7) split across 8 students
 Day 3 -> halfway done, currently working on "3. Minimize the structure" -> Need to compare per residue energies in PyMOL
 Day 3 -> rerun binding energies after EQU charge fix
 Day 4 -> drafted; uses FastDesign, catalytic residues fixed, oxyanion hole checked in PyMOL
@@ -40,6 +42,11 @@ Day 5 -> ASH103 renamed to ASP for MPNN only; check MPNN accepts the relaxed hol
 Day 5 -> funnel: 30 sequences ranked, Boltz-2 on top 3 (N_PREDICT knob, up to 5)
 Day 6 -> drafted; test on MaRC3a GPU, 5 ns timing, rerun after EQU charge fix
 Day 7 -> concept
+Day 8 -> drafted; toolbox of 4 runnable blocks, strategy first, log, handover folder
+Day 8 -> CONFIRM catalytic motif numbering in the de novo backbones (currently 16/40/103 placeholder)
+Day 8 -> CONFIRM Input_Files/Backbones/*.pdb naming; do backbones contain EQU?
+Day 8 -> verify LigandMPNN --pack_side_chains output path (packed/) for feeding into FastDesign
+Day 8 -> decide where students upload the handover folder by 15:00
 Day 8 -> de novo from Day 7 RFd3 backbones; switch freely Rosetta FastDesign <-> LigandMPNN, evaluate with Boltz-2
 Day 8 -> encourage going rogue; strategy written down first; backbones are NOT sequences yet
 Day 8 -> NO MD on Day 8; instructors run MD offline overnight for Day 9
