@@ -40,6 +40,12 @@ Day 5 -> ASH103 renamed to ASP for MPNN only; check MPNN accepts the relaxed hol
 Day 5 -> funnel: 30 sequences ranked, Boltz-2 on top 3 (N_PREDICT knob, up to 5)
 Day 6 -> drafted; test on MaRC3a GPU, 5 ns timing, rerun after EQU charge fix
 Day 7 -> concept
-Day 8 -> concept
+Day 8 -> de novo from Day 7 RFd3 backbones; switch freely Rosetta FastDesign <-> LigandMPNN, evaluate with Boltz-2
+Day 8 -> encourage going rogue; strategy written down first; backbones are NOT sequences yet
+Day 8 -> NO MD on Day 8; instructors run MD offline overnight for Day 9
+Day 8 -> students must report what they did, in a form the instructors can act on by 15:00
+Day 8 -> documenting the process is key input for the Friday presentation
 Day 9 -> concept
-Day 10 -> nothing yet
+Day 10 -> no notebook needed
+Day 10 -> format: 10 min per student = 5 min on a method from an earlier day + 5 min on own design work
+Day 10 -> ADRIAN: add presentation format to the script documents
