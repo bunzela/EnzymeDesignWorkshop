@@ -36,6 +36,7 @@ Day 4 -> drafted; uses FastDesign, catalytic residues fixed, oxyanion hole check
 Day 4 -> verify FastDesign import + per-run timing on MaRC3a; confirm 10 designs fit the session
 Day 4 -> rerun after EQU charge fix
 Day 5 -> drafted; LigandMPNN only, no ProteinMPNN, no comparison
+Day 5 -> packs side chains too, so a structure comes back; introduces what Day 8 chains into Rosetta
 Day 5 -> CONFIRM MPNN_ENV + MPNN_DIR in section 0 (currently ligandmpnn + /opt/LigandMPNN)
 Day 5 -> verify LigandMPNN flag names (--redesigned_residues, --batch_size) + FASTA header fields
 Day 5 -> ASH103 renamed to ASP for MPNN only; check MPNN accepts the relaxed holo PDB
@@ -43,7 +44,7 @@ Day 5 -> funnel: 30 sequences ranked, Boltz-2 on top 3 (N_PREDICT knob, up to 5)
 Day 6 -> drafted; test on MaRC3a GPU, 5 ns timing, rerun after EQU charge fix
 Day 7 -> concept
 Day 8 -> drafted; toolbox of 4 runnable blocks, strategy first, log, handover folder
-Day 8 -> CONFIRM catalytic motif numbering in the de novo backbones (currently 16/40/103 placeholder)
+Day 8 -> motif now detected per backbone as the non-glycine residues; CONFIRM RFd3 keeps motif identities
 Day 8 -> CONFIRM Input_Files/Backbones/*.pdb naming; do backbones contain EQU?
 Day 8 -> verify LigandMPNN --pack_side_chains output path (packed/) for feeding into FastDesign
 Day 8 -> decide where students upload the handover folder by 15:00
