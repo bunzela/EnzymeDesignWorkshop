@@ -2,7 +2,6 @@ General
 Harmonize all files + Script file
 PyMOL policy -> GUI only (menus/buttons/drag-in); spectrum is the one typed command; align via buttons
 PyMOL policy -> all align/spectrum/fetch boxes in Days 2-9 now carry a note pointing at Day 1
-Working folders -> now named exactly after each notebook (6 of 9 were wrong)
 Make Setup instructions via GitHub
 Remove "AIglish" English AI wording stuff
 README -> replace placeholder
