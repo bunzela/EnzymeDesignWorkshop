@@ -19,29 +19,28 @@ design_rosetta.pdb -> Days 5, 6, 8
 design_mpnn.pdb -> Days 6, 8
 
 Parameters
-EQU charges -> +1, should be -1 -> antechamber -nc -1 -at gaff2
-EQU.frcmod -> parmchk2 -s gaff2
-EQU.xml + EQU_residue.xml -> rerun make_equ_openmm.ipynb, GAFF_VERSION gaff-2.11
-EQU.params -> rebuild from new mol2, check charge sum -1 + atom names
-make_equ_openmm.ipynb -> run section 6 OpenMM check on MaRC3a
-make_equ_openmm.py -> delete once notebook is in
+EQU charges -> DONE. prepi, mol2, charge, xml all sum to -1; params -1.001 is 3-decimal rounding
+EQU atom names -> DONE. all EQU.* carry the Boltz CCD names (C1..C27, O1, O26, H2..H27C)
+EQU atom names -> mapping vs Boltz is now the identity, so the notebook needs no name translation
+EQU.frcmod -> STILL GAFF 1.81, while prepi types include c5 and c6 which are GAFF2 -> parmchk2 -s gaff2
+000_finalize_params.ipynb -> after that, switch GAFF_VERSION to gaff-2.11 and rerun
+000_finalize_params.ipynb -> section 5 OpenMM check never run, no openmm in the authoring environment
+make_equ_openmm.py -> delete, superseded by the notebook
+Day 3 + Day 6 -> rerun now that the charges are right (binding energies, all of Day 6)
 
 Days
-Day 1 -> NEXT TO BUILD. Half Python (~1h) + half PyMOL (GUI only)
-Day 1 -> Python: f-strings, loops, Path, slicing, dicts, comprehensions, read/write, requests, plotting
-Day 1 -> Python: NO functions (def/class/while/try never used anywhere in Days 2-9)
-Day 1 -> Python: take over Day 2 cells 6-16 (UniProt download, len, slice, count, seq[16-1] off-by-one)
-Day 1 -> Python: download 1OH0 with requests so no later day needs PyMOL fetch
-Day 1 -> PyMOL: GUI only, menus + buttons + drag-in; NO command line except spectrum
-Day 1 -> PyMOL: built around reproducing ADRIAN'S target image of holo KSI with measurements
-Day 1 -> ADRIAN: prepare target image + ~20 GUI screenshots (action list given in chat)
-Day 1 -> PyMOL extra: load apo, align to holo via A -> align -> to molecule
+Day 1 -> drafted; sections 0-8 Python, section 9 PyMOL (GUI only), E1 align
+Day 1 -> ADRIAN: prepare the target image of holo KSI with measurements, students reproduce it
+Day 1 -> ADRIAN: 23 screenshots, slots marked in the notebook as [Screenshot N: ...]
+Day 1 -> teaches NO functions (def/class/while/try never used anywhere in Days 2-9)
+Day 1 -> downloads 1OH0 with requests, so no later day needs PyMOL fetch
+Day 1 -> check it runs: needs network for UniProt + RCSB from JupyterHub
 Day 2 -> done in principle; check if it runs
-Day 2 -> REMOVE sequence cells 6-16 once Day 1 exists; keep one given cell that re-fetches seq, link to Day 1
+Day 2 -> sequence exercise cells removed (now on Day 1); given cell prints length + residues 16/40/103
 Day 2 -> 2 predictions core, 3 in extras; E3 is Y16F but script/notes said D40N -> decide which
 Day 2 -> assign presentation topics here (after Day 1 intro lecture); Day 1 not a topic
 Day 2 -> decide how 6 method days (2-7) split across 8 students
-Day 3 -> halfway done, currently working on "3. Minimize the structure" -> Need to compare per residue energies in PyMOL
+Day 3 -> complete; per-residue energy comparison in PyMOL is already in section 3 (cells 34, 45-47)
 Day 3 -> rerun binding energies after EQU charge fix
 Day 4 -> drafted; uses FastDesign, catalytic residues fixed, oxyanion hole checked in PyMOL
 Day 4 -> verify FastDesign import + per-run timing on MaRC3a; confirm 10 designs fit the session
