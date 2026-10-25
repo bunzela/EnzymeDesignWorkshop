@@ -14,7 +14,8 @@ Replace the placeholder figure captions
 Add the Day 10 format (10 min per student, 5 on a method, 5 on own work) and the VR session
 
 INPUT FILES TO SUPPLY
-Structures/ksi_holo_relaxed.pdb -> Days 4, 5, 7
+Structures/ksi_holo_relax_1.pdb -> Day 4, one of the five FastRelax runs from Day 3
+Structures/ksi_holo_min.pdb -> now unused, Days 5 to 7 go back to the Boltz-2 model; delete or keep?
 Backbones/*.pdb -> Day 8
 MD/*.pdb -> Day 9, one per handed-over design, plus a wild-type KSI run for comparison
 design_rosetta.pdb -> Days 6, 8
@@ -29,21 +30,20 @@ Day 1 -> rework the PyMOL section, including the 23 screenshots and the target i
 Day 2 -> E3 predicts Y16F but the script says D40N; decide which
       -> check runs on Raven / MaRC3a
 
-Day 3 -> Minor typo, check by Claude
-      -> check runs on MaRC3a
+Day 3 -> check runs on MaRC3a
 
 Day 4 -> verify the FastDesign import path and per-run timing; does a batch of 10 fit the session
       -> check runs on Raven / MaRC3a
 
 Day 5 -> confirm MPNN_ENV + MPNN_DIR in section 0
       -> verify LigandMPNN flag names (--redesigned_residues, --batch_size) and the FASTA header fields
-      -> does LigandMPNN accept the relaxed holo PDB with ASH103 renamed to ASP
       -> check runs on Raven / MaRC3a
 
 Day 6 -> GPU run, and whether 5 ns fits a session
       -> check runs on Raven / MaRC3a
 
 Day 7 -> confirm RFD3_ENV
+      -> does RFd3 accept the PDB converted from the Boltz-2 mmCIF
       -> confirm the exact format of diffused_index_map, and --fixed_residues vs --redesigned_residues
       -> check runs on Raven / MaRC3a
 
