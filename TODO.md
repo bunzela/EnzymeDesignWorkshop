@@ -1,4 +1,8 @@
 General
+AT THE VERY END -> strip all outputs from every notebook (jupyter nbconvert --clear-output --inplace)
+AT THE VERY END -> split every notebook into a student version and a solution version
+AT THE VERY END -> student version = TODO cells with the blanks; solution version = the filled cells
+AT THE VERY END -> every TODO cell is already followed directly by its solution, so it is one pass
 Harmonize all files + Script file
 PyMOL policy -> GUI only (menus/buttons/drag-in); spectrum is the one typed command; align via buttons
 PyMOL policy -> all align/spectrum/fetch boxes in Days 2-9 now carry a note pointing at Day 1
