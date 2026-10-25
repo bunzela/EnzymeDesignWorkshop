@@ -14,83 +14,83 @@
   </AtomTypes>
   <Residues>
     <Residue name="EQU">
-      <Atom name="C5" type="EQU-ca" charge="-0.152033" />
-      <Atom name="C4" type="EQU-ca" charge="-0.102415" />
-      <Atom name="H5" type="EQU-ha" charge="0.135234" />
-      <Atom name="C6" type="EQU-ca" charge="-0.460991" />
-      <Atom name="H6" type="EQU-ha" charge="0.167934" />
-      <Atom name="C1" type="EQU-ca" charge="0.722302" />
-      <Atom name="O1" type="EQU-o" charge="-0.910777" />
-      <Atom name="C2" type="EQU-ca" charge="-0.698281" />
-      <Atom name="H2" type="EQU-ha" charge="0.191181" />
-      <Atom name="C3" type="EQU-ca" charge="0.322886" />
-      <Atom name="C10" type="EQU-ca" charge="-0.340944" />
-      <Atom name="H10" type="EQU-ha" charge="0.178211" />
-      <Atom name="C11" type="EQU-ca" charge="-0.247608" />
-      <Atom name="H11" type="EQU-ha" charge="0.152298" />
-      <Atom name="C12" type="EQU-ca" charge="-0.105489" />
-      <Atom name="C13" type="EQU-ca" charge="-0.049006" />
-      <Atom name="C19" type="EQU-c6" charge="0.084274" />
-      <Atom name="H19A" type="EQU-hc" charge="0.040494" />
-      <Atom name="H19B" type="EQU-hc" charge="0.040328" />
-      <Atom name="C18" type="EQU-c6" charge="-0.328164" />
-      <Atom name="H18A" type="EQU-hc" charge="0.066683" />
-      <Atom name="H18B" type="EQU-hc" charge="0.062501" />
-      <Atom name="C17" type="EQU-c5" charge="0.405756" />
-      <Atom name="C27" type="EQU-c3" charge="-0.541931" />
-      <Atom name="H27A" type="EQU-hc" charge="0.134054" />
-      <Atom name="H27B" type="EQU-hc" charge="0.135115" />
-      <Atom name="H27C" type="EQU-hc" charge="0.138489" />
-      <Atom name="C16" type="EQU-c5" charge="0.158612" />
-      <Atom name="H16" type="EQU-hc" charge="-0.007828" />
-      <Atom name="C24" type="EQU-c5" charge="-0.093822" />
-      <Atom name="H24A" type="EQU-hc" charge="0.060927" />
-      <Atom name="H24B" type="EQU-hc" charge="0.040978" />
-      <Atom name="C25" type="EQU-c5" charge="-0.331945" />
-      <Atom name="H25A" type="EQU-hc" charge="0.12716" />
-      <Atom name="H25B" type="EQU-hc" charge="0.118112" />
-      <Atom name="C26" type="EQU-c" charge="0.505748" />
-      <Atom name="O26" type="EQU-o" charge="-0.618044" />
-      <Bond atomName1="C27" atomName2="C17" />
-      <Bond atomName1="C27" atomName2="H27A" />
-      <Bond atomName1="C27" atomName2="H27B" />
-      <Bond atomName1="C27" atomName2="H27C" />
-      <Bond atomName1="C17" atomName2="C18" />
-      <Bond atomName1="C17" atomName2="C16" />
-      <Bond atomName1="C17" atomName2="C26" />
-      <Bond atomName1="C18" atomName2="C19" />
-      <Bond atomName1="C18" atomName2="H18A" />
-      <Bond atomName1="C18" atomName2="H18B" />
-      <Bond atomName1="C19" atomName2="C13" />
-      <Bond atomName1="C19" atomName2="H19A" />
-      <Bond atomName1="C19" atomName2="H19B" />
-      <Bond atomName1="C13" atomName2="C12" />
-      <Bond atomName1="C13" atomName2="C4" />
-      <Bond atomName1="C12" atomName2="C11" />
-      <Bond atomName1="C12" atomName2="C16" />
-      <Bond atomName1="C11" atomName2="C10" />
-      <Bond atomName1="C11" atomName2="H11" />
-      <Bond atomName1="C10" atomName2="C3" />
-      <Bond atomName1="C10" atomName2="H10" />
-      <Bond atomName1="C3" atomName2="C2" />
+      <Atom name="C12" type="EQU-ca" charge="-0.152033" />
+      <Atom name="C13" type="EQU-ca" charge="-0.102415" />
+      <Atom name="H11" type="EQU-ha" charge="0.135234" />
+      <Atom name="C11" type="EQU-ca" charge="-0.460991" />
+      <Atom name="H10" type="EQU-ha" charge="0.167934" />
+      <Atom name="C10" type="EQU-ca" charge="0.722302" />
+      <Atom name="O" type="EQU-o" charge="-0.910777" />
+      <Atom name="C9" type="EQU-ca" charge="-0.698281" />
+      <Atom name="H9" type="EQU-ha" charge="0.191181" />
+      <Atom name="C8" type="EQU-ca" charge="0.322886" />
+      <Atom name="C7" type="EQU-ca" charge="-0.340944" />
+      <Atom name="H8" type="EQU-ha" charge="0.178211" />
+      <Atom name="C6" type="EQU-ca" charge="-0.247608" />
+      <Atom name="H7" type="EQU-ha" charge="0.152298" />
+      <Atom name="C5" type="EQU-ca" charge="-0.105489" />
+      <Atom name="C4" type="EQU-ca" charge="-0.049006" />
+      <Atom name="C3" type="EQU-c6" charge="0.084274" />
+      <Atom name="H5" type="EQU-hc" charge="0.040494" />
+      <Atom name="H6" type="EQU-hc" charge="0.040328" />
+      <Atom name="C2" type="EQU-c6" charge="-0.328164" />
+      <Atom name="H3" type="EQU-hc" charge="0.066683" />
+      <Atom name="H4" type="EQU-hc" charge="0.062501" />
+      <Atom name="C1" type="EQU-c5" charge="0.405756" />
+      <Atom name="C" type="EQU-c3" charge="-0.541931" />
+      <Atom name="H" type="EQU-hc" charge="0.134054" />
+      <Atom name="H1" type="EQU-hc" charge="0.135115" />
+      <Atom name="H2" type="EQU-hc" charge="0.138489" />
+      <Atom name="C14" type="EQU-c5" charge="0.158612" />
+      <Atom name="H12" type="EQU-hc" charge="-0.007828" />
+      <Atom name="C15" type="EQU-c5" charge="-0.093822" />
+      <Atom name="H13" type="EQU-hc" charge="0.060927" />
+      <Atom name="H14" type="EQU-hc" charge="0.040978" />
+      <Atom name="C16" type="EQU-c5" charge="-0.331945" />
+      <Atom name="H15" type="EQU-hc" charge="0.12716" />
+      <Atom name="H16" type="EQU-hc" charge="0.118112" />
+      <Atom name="C17" type="EQU-c" charge="0.505748" />
+      <Atom name="O1" type="EQU-o" charge="-0.618044" />
+      <Bond atomName1="C" atomName2="C1" />
+      <Bond atomName1="C" atomName2="H" />
+      <Bond atomName1="C" atomName2="H1" />
+      <Bond atomName1="C" atomName2="H2" />
+      <Bond atomName1="C1" atomName2="C2" />
+      <Bond atomName1="C1" atomName2="C14" />
+      <Bond atomName1="C1" atomName2="C17" />
+      <Bond atomName1="C2" atomName2="C3" />
+      <Bond atomName1="C2" atomName2="H3" />
+      <Bond atomName1="C2" atomName2="H4" />
       <Bond atomName1="C3" atomName2="C4" />
-      <Bond atomName1="C2" atomName2="C1" />
-      <Bond atomName1="C2" atomName2="H2" />
-      <Bond atomName1="C1" atomName2="O1" />
-      <Bond atomName1="C1" atomName2="C6" />
-      <Bond atomName1="C6" atomName2="C5" />
-      <Bond atomName1="C6" atomName2="H6" />
-      <Bond atomName1="C5" atomName2="C4" />
-      <Bond atomName1="C5" atomName2="H5" />
-      <Bond atomName1="C16" atomName2="C24" />
+      <Bond atomName1="C3" atomName2="H5" />
+      <Bond atomName1="C3" atomName2="H6" />
+      <Bond atomName1="C4" atomName2="C5" />
+      <Bond atomName1="C4" atomName2="C13" />
+      <Bond atomName1="C5" atomName2="C6" />
+      <Bond atomName1="C5" atomName2="C14" />
+      <Bond atomName1="C6" atomName2="C7" />
+      <Bond atomName1="C6" atomName2="H7" />
+      <Bond atomName1="C7" atomName2="C8" />
+      <Bond atomName1="C7" atomName2="H8" />
+      <Bond atomName1="C8" atomName2="C9" />
+      <Bond atomName1="C8" atomName2="C13" />
+      <Bond atomName1="C9" atomName2="C10" />
+      <Bond atomName1="C9" atomName2="H9" />
+      <Bond atomName1="C10" atomName2="O" />
+      <Bond atomName1="C10" atomName2="C11" />
+      <Bond atomName1="C11" atomName2="C12" />
+      <Bond atomName1="C11" atomName2="H10" />
+      <Bond atomName1="C12" atomName2="C13" />
+      <Bond atomName1="C12" atomName2="H11" />
+      <Bond atomName1="C14" atomName2="C15" />
+      <Bond atomName1="C14" atomName2="H12" />
+      <Bond atomName1="C15" atomName2="C16" />
+      <Bond atomName1="C15" atomName2="H13" />
+      <Bond atomName1="C15" atomName2="H14" />
+      <Bond atomName1="C16" atomName2="C17" />
+      <Bond atomName1="C16" atomName2="H15" />
       <Bond atomName1="C16" atomName2="H16" />
-      <Bond atomName1="C24" atomName2="C25" />
-      <Bond atomName1="C24" atomName2="H24A" />
-      <Bond atomName1="C24" atomName2="H24B" />
-      <Bond atomName1="C25" atomName2="C26" />
-      <Bond atomName1="C25" atomName2="H25A" />
-      <Bond atomName1="C25" atomName2="H25B" />
-      <Bond atomName1="C26" atomName2="O26" />
+      <Bond atomName1="C17" atomName2="O1" />
     </Residue>
   </Residues>
   <HarmonicBondForce>
