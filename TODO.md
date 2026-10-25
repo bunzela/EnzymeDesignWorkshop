@@ -29,7 +29,8 @@ Day 1 -> rework the PyMOL section, including the 23 screenshots and the target i
 Day 2 -> E3 predicts Y16F but the script says D40N; decide which
       -> check runs on Raven / MaRC3a
 
-Day 3 -> check runs on Raven / MaRC3a
+Day 3 -> Minor typo, check by Claude
+      -> check runs on MaRC3a
 
 Day 4 -> verify the FastDesign import path and per-run timing; does a batch of 10 fit the session
       -> check runs on Raven / MaRC3a
