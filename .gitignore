@@ -2,6 +2,7 @@
 # so students regenerate it and it does not belong in the repository.
 /*/
 !/Input_Files/
+!/TEMP_STUDENT_VERSION_DO_NOT_USE_YET/
 
 # Jupyter
 .ipynb_checkpoints/
