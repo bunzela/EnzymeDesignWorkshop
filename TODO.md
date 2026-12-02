@@ -1,17 +1,10 @@
 GENERAL
-Harmonize all files with the script
+Harmonize the notebooks with each other
 Setup instructions via GitHub
 README still a placeholder
 Remove AI-sounding wording throughout
 Two sets of exam questions, 20 points each
 Presentation topics and literature
-Hands-on room, still XXX in the script
-
-SCRIPT
-Tool overview table says Amber for dynamics; Day 6 is OpenMM
-Fill the empty Overview and Tasks sections for Days 3 to 9
-Replace the placeholder figure captions
-Add the Day 10 format (10 min per student, 5 on a method, 5 on own work) and the VR session
 
 INPUT FILES TO SUPPLY
 Structures/ksi_holo_relax_1.pdb -> Day 4, one of the five FastRelax runs from Day 3
@@ -25,8 +18,7 @@ Backup_Files/<Notebook_name>/ -> fallback outputs for every notebook
 DAYS
 Day 1 -> check runs on MaRC3a
 
-Day 2 -> E3 predicts Y16F but the script says D40N; decide which
-      -> check runs on Raven / MaRC3a
+Day 2 -> check runs on Raven / MaRC3a
 
 Day 3 -> check runs on MaRC3a
 
