@@ -23,9 +23,7 @@ design_mpnn.pdb -> Days 6, 8
 Backup_Files/<Notebook_name>/ -> fallback outputs for every notebook
 
 DAYS
-Day 1 -> rework the PyMOL section, including the 23 screenshots and the target image of holo KSI
-         with the catalytic distances measured
-      -> check runs on MaRC3a
+Day 1 -> check runs on MaRC3a
 
 Day 2 -> E3 predicts Y16F but the script says D40N; decide which
       -> check runs on Raven / MaRC3a
