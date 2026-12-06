@@ -9,10 +9,40 @@ it lives here rather than in the notebooks:
     run_boltz(apo_yaml, WORK / "out_apo")
 """
 
+import os
 import time
 from pathlib import Path
 
 APP = "enzyme-workshop-boltz"
+
+# One file, owned by Adrian, that every notebook reads its Modal credentials
+# from. Nothing is pasted into a notebook and nothing goes near the repository.
+# Override with WORKSHOP_TOKEN_FILE if the path ever changes.
+TOKEN_FILE = Path(os.environ.get("WORKSHOP_TOKEN_FILE", "/home/bunzelh/modal_token.env"))
+
+
+def _load_token() -> None:
+    """Put the shared Modal credentials into the environment, once."""
+    if os.environ.get("MODAL_TOKEN_ID") and os.environ.get("MODAL_TOKEN_SECRET"):
+        return  # already set, leave it alone
+
+    if not TOKEN_FILE.exists():
+        raise RuntimeError(
+            f"No Modal credentials.\n"
+            f"Expected them in {TOKEN_FILE}, which is not there or not readable.\n"
+            f"Ask Adrian, or set MODAL_TOKEN_ID and MODAL_TOKEN_SECRET yourself."
+        )
+
+    for line in TOKEN_FILE.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        os.environ.setdefault(key.strip(), value.strip().strip("\"'"))
+
+    missing = [k for k in ("MODAL_TOKEN_ID", "MODAL_TOKEN_SECRET") if not os.environ.get(k)]
+    if missing:
+        raise RuntimeError(f"{TOKEN_FILE} is missing: {', '.join(missing)}")
 
 
 def run_boltz(yaml_path, out_dir):
@@ -24,6 +54,7 @@ def run_boltz(yaml_path, out_dir):
 
     Returns out_dir, so the next cell can read straight from it.
     """
+    _load_token()
     import modal
 
     yaml_path = Path(yaml_path)
