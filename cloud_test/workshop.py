@@ -16,6 +16,7 @@ from pathlib import Path
 BOLTZ_APP = "enzyme-workshop-boltz"
 MPNN_APP  = "enzyme-workshop-mpnn"
 RFD3_APP  = "enzyme-workshop-rfd3"
+MD_APP    = "enzyme-workshop-md"
 
 # One file, owned by Adrian, that every notebook reads its Modal credentials
 # from. Nothing is pasted into a notebook and nothing goes near the repository.
@@ -171,4 +172,50 @@ def run_rfd3(spec_path, out_dir, n_designs: int = 8):
         f.write_bytes(blob)
 
     print(f"{spec_path.name}: {time.time() - t0:.0f} s, {len(files)} files")
+    return out_dir
+
+
+def run_md(system, integrator, topology, positions, out_dir,
+           equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
+    """
+    Heat and run the minimised system on a cloud GPU; results go to out_dir.
+
+    system, integrator  the OpenMM objects the notebook built
+    topology, positions after minimisation
+    out_dir             where trajectory.dcd, system.pdb and the csv logs land
+
+    The build, the solvation and the minimisation all happen where this is
+    called -- none of that needs a GPU. Only the dynamics go out.
+
+    Returns out_dir, so the analysis cells can read straight from it.
+    """
+    load_token()
+    import io as _io
+
+    import modal
+    import openmm
+    import openmm.app as _app
+
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    buf = _io.StringIO()
+    _app.PDBFile.writeFile(topology, positions, buf)
+
+    t0 = time.time()
+    files = modal.Function.from_name(MD_APP, "simulate").remote(
+        openmm.XmlSerializer.serialize(system),
+        openmm.XmlSerializer.serialize(integrator),
+        buf.getvalue().encode(),
+        equil_ps,
+        prod_ns,
+        save_ps,
+    )
+
+    for rel, blob in files.items():
+        f = out_dir / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(blob)
+
+    print(f"{prod_ns} ns: {time.time() - t0:.0f} s, {len(files)} files")
     return out_dir

@@ -1,0 +1,120 @@
+"""
+md_modal.py -- run the OpenMM dynamics on an on-demand cloud GPU.
+
+Deploy once:
+
+    modal deploy md_modal.py
+
+The system is built where the notebook runs: adding OXT, the ASH variant on
+Asp103, solvation, the restraint force. None of that needs a GPU and all of it
+is the point of Day 6, so it stays in the notebook. What comes here is only the
+part that needs the card -- minimisation, equilibration and production.
+
+The System and Integrator arrive as OpenMM XML, which is portable, rather than
+as a checkpoint, which is tied to the machine that wrote it.
+"""
+
+import modal
+
+image = modal.Image.debian_slim(python_version="3.11").pip_install(
+    "openmm", "numpy"
+)
+
+app = modal.App("enzyme-workshop-md")
+
+
+@app.function(
+    image=image,
+    gpu="A100",          # 5 ns of a solvated system; A10G works but roughly doubles the wait
+    timeout=7200,
+    scaledown_window=60,
+)
+def simulate(
+    system_xml: str,
+    integrator_xml: str,
+    topology_pdb: bytes,
+    equil_ps: int = 100,
+    prod_ns: float = 5.0,
+    save_ps: int = 10,
+) -> dict[str, bytes]:
+    """
+    Equilibrate, then run production. Returns every file written.
+
+    The positions arrive already minimised -- that happens in the notebook,
+    where students see the energy drop.
+
+    system_xml      the System the notebook built, serialised
+    integrator_xml  the Integrator it built, serialised
+    topology_pdb    topology and the minimised starting positions
+    equil_ps        equilibration length, picoseconds
+    prod_ns         production length, nanoseconds
+    save_ps         one frame every this many picoseconds
+    """
+    import tempfile
+    import time
+    from pathlib import Path
+
+    import openmm
+    import openmm.app as app_mm
+    from openmm import unit
+
+    work = Path(tempfile.mkdtemp())
+    (work / "topology.pdb").write_bytes(topology_pdb)
+    pdb = app_mm.PDBFile(str(work / "topology.pdb"))
+
+    system = openmm.XmlSerializer.deserialize(system_xml)
+    integrator = openmm.XmlSerializer.deserialize(integrator_xml)
+
+    simulation = app_mm.Simulation(
+        pdb.topology, system, integrator,
+        openmm.Platform.getPlatformByName("CUDA"),
+    )
+    simulation.context.setPositions(pdb.positions)
+
+    log = [f"platform: {simulation.context.getPlatform().getName()}"]
+    log.append(f"energy on arrival: "
+               f"{simulation.context.getState(getEnergy=True).getPotentialEnergy()}")
+
+    dt_ps = integrator.getStepSize().value_in_unit(unit.picoseconds)
+
+    # --- equilibration, with the restraint the notebook put in the System ---
+    simulation.context.setVelocitiesToTemperature(300 * unit.kelvin)
+    simulation.reporters.append(
+        app_mm.StateDataReporter(str(work / "equilibration.csv"), 250, time=True,
+                                 potentialEnergy=True, temperature=True,
+                                 density=True, speed=True)
+    )
+    t0 = time.time()
+    simulation.step(int(equil_ps / dt_ps))
+    log.append(f"equilibration: {equil_ps} ps in {time.time() - t0:.0f} s")
+
+    # Springs off. k is a global parameter of the restraint force, so this
+    # releases it without rebuilding the System.
+    try:
+        simulation.context.setParameter("k", 0)
+        log.append("restraints released (k = 0)")
+    except Exception:
+        log.append("no restraint parameter 'k' found; nothing to release")
+    simulation.reporters.clear()
+
+    # --- production ---
+    state = simulation.context.getState(getPositions=True)
+    app_mm.PDBFile.writeFile(simulation.topology, state.getPositions(),
+                             str(work / "system.pdb"))
+
+    every = max(1, int(save_ps / dt_ps))
+    simulation.reporters.append(app_mm.DCDReporter(str(work / "trajectory.dcd"), every))
+    simulation.reporters.append(
+        app_mm.StateDataReporter(str(work / "production.csv"), every, time=True,
+                                 potentialEnergy=True, temperature=True,
+                                 density=True, speed=True)
+    )
+    t0 = time.time()
+    simulation.step(int(prod_ns * 1000 / dt_ps))
+    log.append(f"production: {prod_ns} ns in {(time.time() - t0) / 60:.1f} min")
+    simulation.reporters.clear()
+
+    results = {f.name: f.read_bytes() for f in sorted(work.glob("*"))
+               if f.is_file() and f.name != "topology.pdb"}
+    results["_md_log.txt"] = "\n".join(log).encode()
+    return results
