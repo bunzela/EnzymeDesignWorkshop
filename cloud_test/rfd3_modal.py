@@ -14,7 +14,9 @@ import modal
 CKPT_DIR = "/cache/rfd3"
 
 image = (
-    modal.Image.debian_slim(python_version="3.11")
+    # rc-foundry declares Requires-Python >=3.12; on 3.11 the install fails
+    # outright and the image build dies.
+    modal.Image.debian_slim(python_version="3.12")
     .apt_install("git")
     .run_commands(
         "pip install --upgrade pip",
