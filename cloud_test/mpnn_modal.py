@@ -18,17 +18,17 @@ MPNN_DIR = "/opt/LigandMPNN"
 image = (
     modal.Image.debian_slim(python_version="3.11")
     .apt_install("git", "wget")
-    # Deliberately NOT `pip install -r requirements.txt` from the repo: it pins
-    # torch==2.2.1 and numpy==1.23.5, which would pull a mismatched torch and
-    # leave the GPU unusable. These are the only things it actually needs on
-    # top of a normal scientific Python environment.
-    .pip_install(
-        "torch", "torchvision",
-        "ProDy", "ml-collections", "dm-tree",
-        "numpy", "scipy", "biopython",
-    )
     .run_commands(
         f"git clone --depth 1 {REPO} {MPNN_DIR}",
+        # Use the repo's own requirements. The numpy==1.23.5 pin in there is
+        # load-bearing, not incidental: the vendored openfold calls np.int,
+        # which numpy removed in 1.24, so anything newer dies on import with
+        # "module 'numpy' has no attribute 'int'". torch==2.2.1 is pinned to
+        # match. Installing these would be wrong on a machine that already had
+        # a working torch, but this image is built from nothing.
+        f"pip install -r {MPNN_DIR}/requirements.txt",
+        # Not in requirements.txt, and run.py wants it.
+        "pip install biopython",
         # get_model_params.sh takes the target directory as its one argument
         f"cd {MPNN_DIR} && bash get_model_params.sh {MPNN_DIR}/model_params",
     )
