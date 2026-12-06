@@ -82,10 +82,15 @@ def predict(
         "--use_msa_server",
         "--out_dir", str(out_dir),
         "--diffusion_samples", str(diffusion_samples),
-        # Same reason as on the cluster: the cuEquivariance kernels ship only
+        # Turn off the fast kernels for the triangular updates: they ship only
         # in the [cuda] extra and break on a mismatched CUDA. Plain PyTorch is
         # ~2x slower and numerically identical.
-        "--no_kernels",
+        #
+        # The flag is NAMED DIFFERENTLY ACROSS VERSIONS -- it is --no_trifast in
+        # 2.0.3 and --no_kernels on the cluster build. That is why BOLTZ_VERSION
+        # above is pinned: change the pin and check this flag still exists with
+        #     boltz predict --help
+        "--no_trifast",
     ]
 
     proc = subprocess.run(cmd, capture_output=True, text=True)
