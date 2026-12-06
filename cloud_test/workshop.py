@@ -15,6 +15,7 @@ from pathlib import Path
 
 BOLTZ_APP = "enzyme-workshop-boltz"
 MPNN_APP  = "enzyme-workshop-mpnn"
+RFD3_APP  = "enzyme-workshop-rfd3"
 
 # One file, owned by Adrian, that every notebook reads its Modal credentials
 # from. Nothing is pasted into a notebook and nothing goes near the repository.
@@ -119,4 +120,55 @@ def run_mpnn(
         f.write_bytes(blob)
 
     print(f"{pdb_path.name}: {time.time() - t0:.0f} s, {len(files)} files")
+    return out_dir
+
+
+def run_rfd3(spec_path, out_dir, n_designs: int = 8):
+    """
+    Diffuse new backbones around a theozyme; results go to out_dir.
+
+    spec_path  the RFD3 .json you just wrote
+    out_dir    where the results should land
+    n_designs  backbones in one batch
+
+    The "input" in the spec points at a file on this machine, which does not
+    exist on the GPU. The structures it names are read and sent along, and the
+    spec is rewritten to refer to them by name, so you do not have to think
+    about it.
+
+    Returns out_dir, so the next cell can read straight from it.
+    """
+    load_token()
+    import json
+    import modal
+
+    spec_path = Path(spec_path)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    spec = json.loads(spec_path.read_text())
+    structures: dict[str, bytes] = {}
+    for entry in spec.values():
+        src = entry.get("input")
+        if not src:
+            continue
+        f = Path(src)
+        if not f.is_absolute():
+            f = (spec_path.parent / f).resolve()
+        if not f.exists():
+            raise FileNotFoundError(f"the spec points at {src}, which is not there")
+        structures[f.name] = f.read_bytes()
+        entry["input"] = f.name          # the GPU sees it beside the spec
+
+    t0 = time.time()
+    files = modal.Function.from_name(RFD3_APP, "design").remote(
+        json.dumps(spec), structures, n_designs
+    )
+
+    for rel, blob in files.items():
+        f = out_dir / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(blob)
+
+    print(f"{spec_path.name}: {time.time() - t0:.0f} s, {len(files)} files")
     return out_dir
