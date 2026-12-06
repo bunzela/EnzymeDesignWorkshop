@@ -181,11 +181,12 @@ def run_md(system, integrator, topology, positions, out_dir,
     Heat and run the minimised system on a cloud GPU; results go to out_dir.
 
     system, integrator  the OpenMM objects the notebook built
-    topology, positions after minimisation
+    topology, positions as built and solvated; minimisation happens on the GPU
     out_dir             where trajectory.dcd, system.pdb and the csv logs land
 
-    The build, the solvation and the minimisation all happen where this is
-    called -- none of that needs a GPU. Only the dynamics go out.
+    The build and the solvation happen where this is called. Minimisation and
+    the dynamics go out, because both want the card -- the minimisation trace
+    comes back in _md_log.txt.
 
     Returns out_dir, so the analysis cells can read straight from it.
     """

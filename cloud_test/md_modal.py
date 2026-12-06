@@ -45,14 +45,15 @@ def simulate(
     save_ps: int = 10,
 ) -> dict[str, bytes]:
     """
-    Equilibrate, then run production. Returns every file written.
+    Minimise, equilibrate, then run production. Returns every file written.
 
-    The positions arrive already minimised -- that happens in the notebook,
-    where students see the energy drop.
+    Minimisation happens here because on a GPU it takes seconds, where the
+    same thing on the notebook's CPU takes minutes. The energy trace comes
+    back in _md_log.txt.
 
     system_xml      the System the notebook built, serialised
     integrator_xml  the Integrator it built, serialised
-    topology_pdb    topology and the minimised starting positions
+    topology_pdb    topology and starting positions
     equil_ps        equilibration length, picoseconds
     prod_ns         production length, nanoseconds
     save_ps         one frame every this many picoseconds
@@ -89,8 +90,27 @@ def simulate(
     simulation.context.setPositions(pdb.positions)
 
     log = [f"platform: {simulation.context.getPlatform().getName()}"]
-    log.append(f"energy on arrival: "
-               f"{simulation.context.getState(getEnergy=True).getPotentialEnergy()}")
+
+    # Minimise here: on the GPU this is seconds, against minutes on a CPU.
+    # The trace comes back in _md_log.txt so the notebook can still show the
+    # energy coming down, just after the fact rather than live.
+    class _Trace(openmm.MinimizationReporter):
+        def __init__(self):
+            super().__init__()      # without this the reporter is never called
+            self.t0 = time.time()
+
+        def report(self, iteration, x, grad, args):
+            if iteration % 100 == 0:
+                log.append(f"  minimise {iteration:5d}  "
+                           f"{args['system energy']:14.1f} kJ/mol  "
+                           f"{time.time() - self.t0:5.1f} s")
+            return False
+
+    before = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+    t0 = time.time()
+    simulation.minimizeEnergy(reporter=_Trace())
+    after = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+    log.append(f"minimisation: {before} -> {after} in {time.time() - t0:.0f} s")
 
     dt_ps = integrator.getStepSize().value_in_unit(unit.picoseconds)
 
