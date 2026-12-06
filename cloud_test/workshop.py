@@ -13,7 +13,8 @@ import os
 import time
 from pathlib import Path
 
-APP = "enzyme-workshop-boltz"
+BOLTZ_APP = "enzyme-workshop-boltz"
+MPNN_APP  = "enzyme-workshop-mpnn"
 
 # One file, owned by Adrian, that every notebook reads its Modal credentials
 # from. Nothing is pasted into a notebook and nothing goes near the repository.
@@ -62,7 +63,7 @@ def run_boltz(yaml_path, out_dir):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
-    files = modal.Function.from_name(APP, "predict").remote(yaml_path.read_text())
+    files = modal.Function.from_name(BOLTZ_APP, "predict").remote(yaml_path.read_text())
 
     for rel, blob in files.items():
         f = out_dir / rel
@@ -70,4 +71,52 @@ def run_boltz(yaml_path, out_dir):
         f.write_bytes(blob)
 
     print(f"{yaml_path.name}: {time.time() - t0:.0f} s, {len(files)} files")
+    return out_dir
+
+
+def run_mpnn(
+    pdb_path,
+    out_dir,
+    batch_size: int = 8,
+    temperature: float = 0.1,
+    redesigned_residues: str | None = None,
+    fixed_residues: str | None = None,
+):
+    """
+    Design sequences onto a structure with LigandMPNN; results go to out_dir.
+
+    pdb_path             the .pdb or .cif to design on
+    out_dir              where the results should land
+    batch_size           how many sequences to sample
+    temperature          higher is more adventurous
+    redesigned_residues  "A12 A15 A20" -- these are redesigned, the rest kept
+    fixed_residues       "A16 A40"     -- these are kept, the rest redesigned
+
+    Give one of the two residue arguments, not both.
+
+    Returns out_dir, so the next cell can read straight from it.
+    """
+    load_token()
+    import modal
+
+    pdb_path = Path(pdb_path)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    t0 = time.time()
+    files = modal.Function.from_name(MPNN_APP, "design").remote(
+        pdb_path.read_bytes(),
+        pdb_path.name,
+        batch_size,
+        temperature,
+        redesigned_residues,
+        fixed_residues,
+    )
+
+    for rel, blob in files.items():
+        f = out_dir / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(blob)
+
+    print(f"{pdb_path.name}: {time.time() - t0:.0f} s, {len(files)} files")
     return out_dir
