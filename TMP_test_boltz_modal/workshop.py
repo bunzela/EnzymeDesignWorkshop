@@ -15,13 +15,12 @@ from pathlib import Path
 APP = "enzyme-workshop-boltz"
 
 
-def run_boltz(yaml_path, out_dir, samples: int = 1):
+def run_boltz(yaml_path, out_dir):
     """
     Predict a structure with Boltz-2 and write the results into out_dir.
 
     yaml_path  the .yaml you just wrote
     out_dir    where the results should land; created if it does not exist
-    samples    how many structures to generate (default 1)
 
     Returns out_dir, so the next cell can read straight from it.
     """
@@ -32,9 +31,7 @@ def run_boltz(yaml_path, out_dir, samples: int = 1):
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
-    files = modal.Function.from_name(APP, "predict").remote(
-        yaml_path.read_text(), samples
-    )
+    files = modal.Function.from_name(APP, "predict").remote(yaml_path.read_text())
 
     for rel, blob in files.items():
         f = out_dir / rel
