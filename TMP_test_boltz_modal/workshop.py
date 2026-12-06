@@ -5,8 +5,8 @@ The Marburg Jupyter has no GPU, so the heavy calculations run on one in the
 cloud that exists only for the length of the call. That is all plumbing, and
 it lives here rather than in the notebooks:
 
-    from workshop import boltz
-    boltz(apo_yaml, WORK / "out_apo")
+    from workshop import run_boltz
+    run_boltz(apo_yaml, WORK / "out_apo")
 """
 
 import time
@@ -15,7 +15,7 @@ from pathlib import Path
 APP = "enzyme-workshop-boltz"
 
 
-def boltz(yaml_path, out_dir, samples: int = 1):
+def run_boltz(yaml_path, out_dir, samples: int = 1):
     """
     Predict a structure with Boltz-2 and write the results into out_dir.
 
