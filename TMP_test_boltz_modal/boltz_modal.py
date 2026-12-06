@@ -46,16 +46,19 @@ app = modal.App("enzyme-workshop-boltz")
 )
 def predict(
     yaml_text: str,
-    extra_files: dict[str, bytes] | None = None,
     diffusion_samples: int = 1,
 ) -> dict[str, bytes]:
     """
     Run one `boltz predict` and hand back every file it wrote.
 
-    yaml_text   the input YAML, as text rather than a path -- the caller's
-                filesystem does not exist here
-    extra_files anything the YAML refers to, by the name it refers to
-    returns     {relative path: bytes} for everything under the output dir
+    Every YAML in this workshop is self-contained -- the sequence is inline and
+    the ligand is given as `ccd: EQU`, which Boltz resolves internally -- so
+    there is nothing to ship alongside it.
+
+    yaml_text          the input YAML as text; the caller's filesystem does not
+                       exist on the GPU
+    diffusion_samples  how many structures to generate
+    returns            {relative path: bytes} for everything under the out dir
     """
     import os
     import subprocess
@@ -69,11 +72,6 @@ def predict(
     work = Path(tempfile.mkdtemp())
     yaml_path = work / "input.yaml"
     yaml_path.write_text(yaml_text)
-
-    for name, blob in (extra_files or {}).items():
-        target = work / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob)
 
     out_dir = work / "out"
 
@@ -140,7 +138,7 @@ sequences:
 @app.local_entrypoint()
 def smoke() -> None:
     """`modal run boltz_modal.py` -- checks the deployment end to end."""
-    files = predict.remote(APO_YAML, None, 1)
+    files = predict.remote(APO_YAML)
     print(f"{len(files)} files returned:")
     for k in sorted(files):
         print(f"  {k:60} {len(files[k]):>9,} bytes")
