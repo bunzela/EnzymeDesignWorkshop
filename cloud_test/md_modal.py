@@ -43,6 +43,7 @@ def simulate(
     equil_ps: int = 100,
     prod_ns: float = 5.0,
     save_ps: int = 10,
+    minimise: bool = True,
 ) -> dict[str, bytes]:
     """
     Minimise, equilibrate, then run production. Returns every file written.
@@ -57,6 +58,7 @@ def simulate(
     equil_ps        equilibration length, picoseconds
     prod_ns         production length, nanoseconds
     save_ps         one frame every this many picoseconds
+    minimise        minimise here first; False if the caller already did
     """
     import tempfile
     import time
@@ -106,11 +108,14 @@ def simulate(
                            f"{time.time() - self.t0:5.1f} s")
             return False
 
-    before = simulation.context.getState(getEnergy=True).getPotentialEnergy()
-    t0 = time.time()
-    simulation.minimizeEnergy(reporter=_Trace())
-    after = simulation.context.getState(getEnergy=True).getPotentialEnergy()
-    log.append(f"minimisation: {before} -> {after} in {time.time() - t0:.0f} s")
+    if minimise:
+        before = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        t0 = time.time()
+        simulation.minimizeEnergy(reporter=_Trace())
+        after = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+        log.append(f"minimisation: {before} -> {after} in {time.time() - t0:.0f} s")
+    else:
+        log.append("minimisation skipped; positions arrived minimised")
 
     dt_ps = integrator.getStepSize().value_in_unit(unit.picoseconds)
 

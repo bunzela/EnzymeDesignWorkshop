@@ -175,21 +175,9 @@ def run_rfd3(spec_path, out_dir, n_designs: int = 8):
     return out_dir
 
 
-def run_md(system, integrator, topology, positions, out_dir,
-           equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
-    """
-    Heat and run the minimised system on a cloud GPU; results go to out_dir.
-
-    system, integrator  the OpenMM objects the notebook built
-    topology, positions as built and solvated; minimisation happens on the GPU
-    out_dir             where trajectory.dcd, system.pdb and the csv logs land
-
-    The build and the solvation happen where this is called. Minimisation and
-    the dynamics go out, because both want the card -- the minimisation trace
-    comes back in _md_log.txt.
-
-    Returns out_dir, so the analysis cells can read straight from it.
-    """
+def _send_md(system, integrator, topology, positions, out_dir,
+             equil_ps, prod_ns, save_ps, minimise):
+    """Ship one simulation to the GPU and bring every file it wrote back."""
     load_token()
     import io as _io
 
@@ -211,6 +199,7 @@ def run_md(system, integrator, topology, positions, out_dir,
         equil_ps,
         prod_ns,
         save_ps,
+        minimise,
     )
 
     for rel, blob in files.items():
@@ -220,3 +209,31 @@ def run_md(system, integrator, topology, positions, out_dir,
 
     print(f"{prod_ns} ns: {time.time() - t0:.0f} s, {len(files)} files")
     return out_dir
+
+
+def run_md(system, integrator, topology, positions, out_dir,
+           equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
+    """
+    Heat and run on a cloud GPU. The positions must already be minimised.
+
+    Use this when the notebook minimised for itself and the students watched
+    the energy come down. For the GPU to do that part too, use run_min_md.
+
+    Returns out_dir, so the analysis cells can read straight from it.
+    """
+    return _send_md(system, integrator, topology, positions, out_dir,
+                    equil_ps, prod_ns, save_ps, minimise=False)
+
+
+def run_min_md(system, integrator, topology, positions, out_dir,
+               equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
+    """
+    Minimise, heat and run on a cloud GPU, from the solvated system.
+
+    Minimising on the card takes seconds where the same thing on this machine
+    takes minutes. The energy trace comes back in _md_log.txt.
+
+    Returns out_dir, so the analysis cells can read straight from it.
+    """
+    return _send_md(system, integrator, topology, positions, out_dir,
+                    equil_ps, prod_ns, save_ps, minimise=True)
