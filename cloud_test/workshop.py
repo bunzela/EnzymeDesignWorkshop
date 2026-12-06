@@ -21,7 +21,7 @@ APP = "enzyme-workshop-boltz"
 TOKEN_FILE = Path(os.environ.get("WORKSHOP_TOKEN_FILE", "/home/bunzelh/modal_token.env"))
 
 
-def _load_token() -> None:
+def load_token() -> None:
     """Put the shared Modal credentials into the environment, once."""
     if os.environ.get("MODAL_TOKEN_ID") and os.environ.get("MODAL_TOKEN_SECRET"):
         return  # already set, leave it alone
@@ -54,7 +54,7 @@ def run_boltz(yaml_path, out_dir):
 
     Returns out_dir, so the next cell can read straight from it.
     """
-    _load_token()
+    load_token()
     import modal
 
     yaml_path = Path(yaml_path)
