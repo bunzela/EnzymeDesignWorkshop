@@ -16,8 +16,15 @@ as a checkpoint, which is tied to the machine that wrote it.
 
 import modal
 
-image = modal.Image.debian_slim(python_version="3.11").pip_install(
-    "openmm", "numpy"
+# The openmm wheel on PyPI registers only the Reference and CPU platforms --
+# it ships no CUDA plugin at all, so a pip install can never use the GPU.
+# conda-forge's build is the one that carries it.
+image = (
+    modal.Image.micromamba(python_version="3.11")
+    .micromamba_install(
+        "openmm", "cuda-version=12.6",
+        channels=["conda-forge"],
+    )
 )
 
 app = modal.App("enzyme-workshop-md")
@@ -64,6 +71,16 @@ def simulate(
 
     system = openmm.XmlSerializer.deserialize(system_xml)
     integrator = openmm.XmlSerializer.deserialize(integrator_xml)
+
+    names = [openmm.Platform.getPlatform(i).getName()
+             for i in range(openmm.Platform.getNumPlatforms())]
+    if "CUDA" not in names:
+        # Falling back to CPU would run for hours and look like a hang, so say
+        # what happened instead.
+        raise RuntimeError(
+            f"No CUDA platform in this image; only {names}. "
+            "openmm must come from conda-forge, not pip."
+        )
 
     simulation = app_mm.Simulation(
         pdb.topology, system, integrator,
