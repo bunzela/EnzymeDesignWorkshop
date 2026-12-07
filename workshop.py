@@ -10,6 +10,7 @@ it lives here rather than in the notebooks:
 """
 
 import os
+import re
 import time
 from pathlib import Path
 
@@ -67,7 +68,14 @@ def run_boltz(yaml_path, out_dir):
     t0 = time.time()
     files = modal.Function.from_name(BOLTZ_APP, "predict").remote(yaml_path.read_text())
 
+    # On the GPU the YAML is always called input.yaml, so Boltz names everything
+    # "input". Give the files the YAML's own name, as on the cluster:
+    # boltz_results_input/predictions/input/input_model_0.cif becomes
+    # boltz_results_ksi_apo/predictions/ksi_apo/ksi_apo_model_0.cif
+    stem = yaml_path.stem
     for rel, blob in files.items():
+        rel = "/".join(re.sub(r"(^|_)input(?=_|\.|$)", lambda m: m.group(1) + stem, part)
+                       for part in rel.split("/"))
         f = out_dir / rel
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(blob)
