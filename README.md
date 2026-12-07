@@ -10,7 +10,6 @@ Every day comes in two versions. Take the one for the machine you work on: **MPI
 |---|---|---|
 | 1 | `Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb` | `Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb` |
 | 2 | `Day2_Protein_structure_prediction_MPI.ipynb` | `Day2_Protein_structure_prediction_UMR.ipynb` |
-| 3 | `Day3_Physics_based_structure_analysis_MPI_solutions.ipynb` | `Day3_Physics_based_structure_analysis_UMR_solutions.ipynb` |
 
 `Input_Files/` holds the structures and pictures the notebooks use. Each notebook writes its results into a folder of its own, named after the notebook.
 
