@@ -7,8 +7,13 @@ The two cohorts do the same workshop. The MPI students run everything on an
 MPCDF cluster, where the heavy tools sit in conda environments and the session
 itself has a GPU. The Marburg students work on a Jupyter server without one, so
 every step that needs a GPU is handed to an on-demand cloud GPU through the
-helpers in workshop.py. Those are the only differences, and they are listed
-below, one entry per cell that changes.
+helpers in workshop.py. Those are the differences, and they are listed below,
+one entry per cell that changes.
+
+Every UMR notebook also gets the SHELL line in its first code cell. The Marburg
+Jupyter sets SHELL to /bin/rssh, which does not exist inside the kernel, so any
+! command fails until it is pointed at bash. The cluster does not need it, so
+the MPI notebooks do not carry it.
 
 Each entry names the cell by a piece of text that occurs in exactly one cell of
 the MPI notebook, then either replaces pieces of that cell, replaces it whole,
@@ -125,7 +130,7 @@ print((RUN / "_md_log.txt").read_text())'''
 
 DAY6 = [
     ("from pathlib import Path\nfrom Bio.PDB import MMCIFParser, PDBIO\nfrom Bio.PDB.Atom import Atom", "edit", [
-        ("import time, warnings\nimport os\n", "import time, warnings\nimport os\nfrom workshop import run_min_md\n"),
+        ("import time, warnings\n", "import time, warnings\nfrom workshop import run_min_md\n"),
     ]),
     ("## 2. Minimize and equilibrate", "whole", "## 2. Minimize, equilibrate and run"),
     ("A freshly built system is not ready to move.", "edit", [
@@ -328,6 +333,25 @@ BUILDS = [
 ]
 
 
+SHELL_LINE = 'os.environ["SHELL"] = "/bin/bash"'
+
+
+def add_shell_line(cell):
+    """Point SHELL at bash, in the style the cell already uses."""
+    lines = "".join(cell["source"]).splitlines()
+    if any(SHELL_LINE in l for l in lines):
+        sys.exit("the MPI notebook already sets SHELL; it should not")
+    mpl = next((n for n, l in enumerate(lines) if 'os.environ["MPLBACKEND"]' in l), None)
+    if mpl is not None:                       # sits with the other environment lines
+        lines.insert(mpl, SHELL_LINE)
+    else:                                     # no os yet: import it, as Day 1 does
+        block = lines[:next((n for n, l in enumerate(lines) if not l.strip()), len(lines))]
+        last_import = max(n for n, l in enumerate(block)
+                          if l.startswith(("import ", "from ")))
+        lines[last_import + 1:last_import + 1] = ["import os", SHELL_LINE]
+    cell["source"] = ("\n".join(lines)).splitlines(keepends=True)
+
+
 def build(stem, ops):
     src = f"{stem}_MPI_solutions.ipynb"
     dst = f"{stem}_UMR_solutions.ipynb"
@@ -354,6 +378,7 @@ def build(stem, ops):
         if cell["cell_type"] == "code":
             ast.parse(s)
         cell["source"] = s.splitlines(keepends=True)
+    add_shell_line(next(c for c in nb["cells"] if c["cell_type"] == "code"))
     # the UMR notebooks must not keep any cluster-only machinery
     for c in nb["cells"]:
         if c["cell_type"] != "code":

@@ -67,7 +67,12 @@ def check(f):
             # --- first code cell conventions (Day 1 is the standard)
             if first_code and f.startswith("Day"):
                 first_code = False
-                if 'os.environ["SHELL"] = "/bin/bash"' not in s:
+                # the SHELL line is for the Marburg Jupyter only: UMR and the
+                # shared Day 1 carry it, the cluster notebooks do not
+                has_shell = 'os.environ["SHELL"] = "/bin/bash"' in s
+                if "_MPI" in f and has_shell:
+                    bad(f, "an MPI notebook sets SHELL; only UMR and Day 1 need that")
+                if "_MPI" not in f and not has_shell:
                     bad(f, "first code cell does not set SHELL")
                 for line in s.splitlines():
                     if 'os.environ["SHELL"]' in line and line.strip() != 'os.environ["SHELL"] = "/bin/bash"':
@@ -90,6 +95,8 @@ def check(f):
     if "_MPI" in f:
         for i, c in enumerate(cells):
             s = "".join(c["source"])
+            if 'os.environ["SHELL"]' in s and i != next(j for j, x in enumerate(cells) if x["cell_type"] == "code"):
+                bad(f, f"cell {i} sets SHELL outside the first code cell")
             if "workshop import" in s or "run_boltz" in s or "run_mpnn" in s or "run_rfd3" in s or "run_min_md" in s:
                 bad(f, f"cell {i} uses a cloud helper in an MPI notebook")
 
