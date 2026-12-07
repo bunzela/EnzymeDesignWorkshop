@@ -85,8 +85,8 @@ def run_boltz(yaml, output_folder):
 
 
 def run_mpnn(
-    pdb_path,
-    out_dir,
+    pdb,
+    output_folder,
     batch_size: int = 8,
     temperature: float = 0.1,
     redesigned_residues: str | None = None,
@@ -95,8 +95,8 @@ def run_mpnn(
     """
     Design sequences onto a structure with LigandMPNN; results go to out_dir.
 
-    pdb_path             the .pdb or .cif to design on
-    out_dir              where the results should land
+    pdb                  the .pdb or .cif to design on
+    output_folder        where the results should land
     batch_size           how many sequences to sample
     temperature          higher is more adventurous
     redesigned_residues  "A12 A15 A20" -- these are redesigned, the rest kept
@@ -104,13 +104,13 @@ def run_mpnn(
 
     Give one of the two residue arguments, not both.
 
-    Returns out_dir, so the next cell can read straight from it.
+    Returns output_folder, so the next cell can read straight from it.
     """
     load_token()
     import modal
 
-    pdb_path = Path(pdb_path)
-    out_dir = Path(out_dir)
+    pdb_path = Path(pdb)
+    out_dir = Path(output_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
@@ -132,27 +132,27 @@ def run_mpnn(
     return out_dir
 
 
-def run_rfd3(spec_path, out_dir, n_designs: int = 8):
+def run_rfd3(spec, output_folder, n_designs: int = 8):
     """
     Diffuse new backbones around a theozyme; results go to out_dir.
 
-    spec_path  the RFD3 .json you just wrote
-    out_dir    where the results should land
-    n_designs  backbones in one batch
+    spec           the RFD3 .json you just wrote
+    output_folder  where the results should land
+    n_designs      backbones in one batch
 
     The "input" in the spec points at a file on this machine, which does not
     exist on the GPU. The structures it names are read and sent along, and the
     spec is rewritten to refer to them by name, so you do not have to think
     about it.
 
-    Returns out_dir, so the next cell can read straight from it.
+    Returns output_folder, so the next cell can read straight from it.
     """
     load_token()
     import json
     import modal
 
-    spec_path = Path(spec_path)
-    out_dir = Path(out_dir)
+    spec_path = Path(spec)
+    out_dir = Path(output_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     spec = json.loads(spec_path.read_text())
@@ -183,7 +183,7 @@ def run_rfd3(spec_path, out_dir, n_designs: int = 8):
     return out_dir
 
 
-def _send_md(system, integrator, topology, positions, out_dir,
+def _send_md(system, integrator, topology, positions, output_folder,
              equil_ps, prod_ns, save_ps, minimise):
     """Ship one simulation to the GPU and bring every file it wrote back."""
     load_token()
@@ -193,7 +193,7 @@ def _send_md(system, integrator, topology, positions, out_dir,
     import openmm
     import openmm.app as _app
 
-    out_dir = Path(out_dir)
+    out_dir = Path(output_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     buf = _io.StringIO()
@@ -219,7 +219,7 @@ def _send_md(system, integrator, topology, positions, out_dir,
     return out_dir
 
 
-def run_md(system, integrator, topology, positions, out_dir,
+def run_md(system, integrator, topology, positions, output_folder,
            equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
     """
     Heat and run on a cloud GPU. The positions must already be minimised.
@@ -227,13 +227,13 @@ def run_md(system, integrator, topology, positions, out_dir,
     Use this when the notebook minimised for itself and the students watched
     the energy come down. For the GPU to do that part too, use run_min_md.
 
-    Returns out_dir, so the analysis cells can read straight from it.
+    Returns output_folder, so the analysis cells can read straight from it.
     """
-    return _send_md(system, integrator, topology, positions, out_dir,
+    return _send_md(system, integrator, topology, positions, output_folder,
                     equil_ps, prod_ns, save_ps, minimise=False)
 
 
-def run_min_md(system, integrator, topology, positions, out_dir,
+def run_min_md(system, integrator, topology, positions, output_folder,
                equil_ps: int = 100, prod_ns: float = 5.0, save_ps: int = 10):
     """
     Minimise, heat and run on a cloud GPU, from the solvated system.
@@ -241,7 +241,7 @@ def run_min_md(system, integrator, topology, positions, out_dir,
     Minimising on the card takes seconds where the same thing on this machine
     takes minutes. The energy trace comes back in _md_log.txt.
 
-    Returns out_dir, so the analysis cells can read straight from it.
+    Returns output_folder, so the analysis cells can read straight from it.
     """
-    return _send_md(system, integrator, topology, positions, out_dir,
+    return _send_md(system, integrator, topology, positions, output_folder,
                     equil_ps, prod_ns, save_ps, minimise=True)
