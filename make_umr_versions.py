@@ -20,7 +20,7 @@ the MPI notebook, then either replaces pieces of that cell, replaces it whole,
 or deletes it. If a locator stops matching exactly once, the script stops, so a
 UMR notebook can never quietly drift away from its MPI original.
 
-Days 3, 4 and 9 need no GPU at all: their UMR version is a copy.
+Days 1, 3, 4 and 9 need no GPU at all: their UMR version is a copy plus that line.
 """
 
 import ast
@@ -323,6 +323,7 @@ run_boltz(yaml=yaml, output_folder=out_dir)"""),
 ]
 
 BUILDS = [
+    ("Day1_Introduction_to_Python_and_PyMOL", []),
     ("Day3_Physics_based_structure_analysis", []),
     ("Day4_Physics_based_sequence_design", []),
     ("Day5_Deep_learning_sequence_design", DAY5),

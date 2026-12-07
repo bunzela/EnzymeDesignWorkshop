@@ -264,7 +264,8 @@ run_boltz(yaml=..., output_folder=WORK / "out_tetramer")'''),
 }
 
 BUILDS = [
-    ("Day1_Introduction_to_Python_and_PyMOL_solutions.ipynb",     "Day1_Introduction_to_Python_and_PyMOL.ipynb",     DAY1),
+    ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
+    ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
     ("Day2_Protein_structure_prediction_MPI_solutions.ipynb",     "Day2_Protein_structure_prediction_MPI.ipynb",     DAY2_MPI),
     ("Day2_Protein_structure_prediction_UMR_solutions.ipynb",     "Day2_Protein_structure_prediction_UMR.ipynb",     DAY2_UMR),
 ]
