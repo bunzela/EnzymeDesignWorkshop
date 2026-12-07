@@ -38,6 +38,16 @@ RUN_BOLTZ_NOTE = (
 )
 
 # --------------------------------------------------------------------------
+# Day 1 - no GPU anywhere, only the wording of where the files live
+# --------------------------------------------------------------------------
+
+DAY1 = [
+    ("PyMOL runs on this computer while the file you made in 1.6", "edit", [
+        ("sits on the cluster", "sits on the Jupyter server"),
+    ]),
+]
+
+# --------------------------------------------------------------------------
 # Day 5 - LigandMPNN and Boltz-2
 # --------------------------------------------------------------------------
 
@@ -323,7 +333,7 @@ run_boltz(yaml=yaml, output_folder=out_dir)"""),
 ]
 
 BUILDS = [
-    ("Day1_Introduction_to_Python_and_PyMOL", []),
+    ("Day1_Introduction_to_Python_and_PyMOL", DAY1),
     ("Day3_Physics_based_structure_analysis", []),
     ("Day4_Physics_based_sequence_design", []),
     ("Day5_Deep_learning_sequence_design", DAY5),
