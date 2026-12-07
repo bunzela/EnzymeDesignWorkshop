@@ -6,7 +6,7 @@ cloud that exists only for the length of the call. That is all plumbing, and
 it lives here rather than in the notebooks:
 
     from workshop import run_boltz
-    run_boltz(apo_yaml, WORK / "out_apo")
+    run_boltz(yaml=apo_yaml, output_folder=WORK / "out_apo")
 """
 
 import os
@@ -49,20 +49,20 @@ def load_token() -> None:
         raise RuntimeError(f"{TOKEN_FILE} is missing: {', '.join(missing)}")
 
 
-def run_boltz(yaml_path, out_dir):
+def run_boltz(yaml, output_folder):
     """
     Predict a structure with Boltz-2 and write the results into out_dir.
 
-    yaml_path  the .yaml you just wrote
-    out_dir    where the results should land; created if it does not exist
+    yaml           the .yaml you just wrote
+    output_folder  where the results should land; created if it does not exist
 
-    Returns out_dir, so the next cell can read straight from it.
+    Returns output_folder, so the next cell can read straight from it.
     """
     load_token()
     import modal
 
-    yaml_path = Path(yaml_path)
-    out_dir = Path(out_dir)
+    yaml_path = Path(yaml)
+    out_dir = Path(output_folder)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     t0 = time.time()
