@@ -124,7 +124,8 @@ for mpi in sorted(glob.glob("Day*_MPI_solutions.ipynb")):
         ("## 3. Run it", "## 3. The production run"),
         ("# TODO: how long will the production run take?", "# TODO: how long did the production run take?"),
     }
-    hm, hu = heads(mpi), heads(umr)
+    MPI_ONLY = {"## -1. Install missing packages"}
+    hm, hu = [h for h in heads(mpi) if h not in MPI_ONLY], heads(umr)
     if len(hm) != len(hu): bad(mpi, f"{len(hm)} headings vs {len(hu)} in UMR")
     else:
         for a, b in zip(hm, hu):

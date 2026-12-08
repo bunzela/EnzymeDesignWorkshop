@@ -53,6 +53,7 @@ DAY1 = [
 # --------------------------------------------------------------------------
 
 DAY3 = [
+    ("## -1. Install missing packages", "delete", None),
     ("PyRosetta is not part of the cluster setup", "delete", None),
     ("importlib.util.find_spec(\"pyrosetta\")", "delete", None),
 ]
