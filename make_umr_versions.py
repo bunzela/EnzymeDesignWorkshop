@@ -48,6 +48,16 @@ DAY1 = [
 ]
 
 # --------------------------------------------------------------------------
+# Day 3 - no GPU. The Marburg students run the shared environment, which already
+# has PyRosetta and which they cannot write to, so the install cell is dropped.
+# --------------------------------------------------------------------------
+
+DAY3 = [
+    ("PyRosetta is not part of the cluster setup", "delete", None),
+    ("importlib.util.find_spec(\"pyrosetta\")", "delete", None),
+]
+
+# --------------------------------------------------------------------------
 # Day 5 - LigandMPNN and Boltz-2
 # --------------------------------------------------------------------------
 
@@ -334,7 +344,7 @@ run_boltz(yaml=yaml, output_folder=out_dir)"""),
 
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL", DAY1),
-    ("Day3_Physics_based_structure_analysis", []),
+    ("Day3_Physics_based_structure_analysis", DAY3),
     ("Day4_Physics_based_sequence_design", []),
     ("Day5_Deep_learning_sequence_design", DAY5),
     ("Day6_Enzyme_dynamics", DAY6),

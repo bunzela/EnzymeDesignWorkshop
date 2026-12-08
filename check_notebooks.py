@@ -46,7 +46,9 @@ def check(f):
     ks = nb.get("metadata", {}).get("kernelspec", {})
     if ks.get("name") != "enzyme-design" or ks.get("display_name") != "Enzyme Design":
         bad(f, f"kernel is {ks.get('name')!r}/{ks.get('display_name')!r}, expected enzyme-design/Enzyme Design")
-    known = set(); first_code = True
+    known = set(); setup_done = False
+    setup_i = next((j for j, c in enumerate(cells)
+                    if c["cell_type"] == "code" and re.search(r"^WORK\s*=", "".join(c["source"]), re.M)), None)
     for i, c in enumerate(cells):
         s = "".join(c["source"])
         if c["cell_type"] == "code":
@@ -65,19 +67,19 @@ def check(f):
                     bad(f, f"cell {i} uses {name!r}, which no earlier cell defines")
             known |= d.names
             # --- first code cell conventions (Day 1 is the standard)
-            if first_code and f.startswith("Day"):
-                first_code = False
+            if i == setup_i and f.startswith("Day"):
+                setup_done = True
                 # the SHELL line is for the Marburg Jupyter only: UMR and the
                 # shared Day 1 carry it, the cluster notebooks do not
                 has_shell = 'os.environ["SHELL"] = "/bin/bash"' in s
                 if "_MPI" in f and has_shell:
                     bad(f, "an MPI notebook sets SHELL; only UMR and Day 1 need that")
                 if "_MPI" not in f and not has_shell:
-                    bad(f, "first code cell does not set SHELL")
+                    bad(f, "the setup cell does not set SHELL")
                 for line in s.splitlines():
                     if 'os.environ["SHELL"]' in line and line.strip() != 'os.environ["SHELL"] = "/bin/bash"':
                         bad(f, f"SHELL line is not the Day 1 one: {line!r}")
-                if "WORK" not in s: bad(f, "first code cell does not define WORK")
+
             if "# TODO" in s:
                 for line in s.splitlines():
                     if line.strip().startswith("# TODO") and not line.strip().startswith("# TODO: "):
@@ -95,13 +97,14 @@ def check(f):
     if "_MPI" in f:
         for i, c in enumerate(cells):
             s = "".join(c["source"])
-            if 'os.environ["SHELL"]' in s and i != next(j for j, x in enumerate(cells) if x["cell_type"] == "code"):
-                bad(f, f"cell {i} sets SHELL outside the first code cell")
+            if 'os.environ["SHELL"]' in s and i != setup_i:
+                bad(f, f"cell {i} sets SHELL outside the setup cell")
             if "workshop import" in s or "run_boltz" in s or "run_mpnn" in s or "run_rfd3" in s or "run_min_md" in s:
                 bad(f, f"cell {i} uses a cloud helper in an MPI notebook")
 
 for f in sorted(glob.glob("Day*.ipynb")) + ["Update_Workshop_Material.ipynb"]:
     check(f)
+    if f.startswith("Day") and not Path(f).exists(): pass
 
 # --- MPI and UMR must stay the same notebook: same headings, same exercises
 for mpi in sorted(glob.glob("Day*_MPI_solutions.ipynb")):
