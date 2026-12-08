@@ -12,8 +12,6 @@ Every day comes in two versions. Take the one for the machine you work on: **MPI
 | 2 | `Day2_Protein_structure_prediction_MPI.ipynb` | `Day2_Protein_structure_prediction_UMR.ipynb` |
 | 3 | `Day3_Physics_based_structure_analysis_MPI.ipynb` | `Day3_Physics_based_structure_analysis_UMR.ipynb` |
 
-**Temporary:** `Day3_Physics_based_structure_analysis_UMR_solutions.ipynb` is in the repository for testing.
-
 `Input_Files/` holds the structures and pictures the notebooks use. Each notebook writes its results into a folder of its own, named after the notebook.
 
 Run `Update_Workshop_Material.ipynb` to pick up new and updated files. Anything you have changed yourself is left alone.
