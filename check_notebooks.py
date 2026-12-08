@@ -62,9 +62,13 @@ def check(f):
             d = Defs(); d.visit(tree)
             u = Uses(); u.visit(tree)
             here = known | d.names | BUILTIN      # names this cell binds itself are fine
-            for name, _ in u.names:
-                if name not in here:
-                    bad(f, f"cell {i} uses {name!r}, which no earlier cell defines")
+            # only on the solutions: blanking an exercise deliberately removes the
+            # definitions the student is meant to write, so a student notebook
+            # legitimately uses names no earlier cell defines
+            if "_solutions" in f:
+                for name, _ in u.names:
+                    if name not in here:
+                        bad(f, f"cell {i} uses {name!r}, which no earlier cell defines")
             known |= d.names
             # --- first code cell conventions (Day 1 is the standard)
             if i == setup_i and f.startswith("Day"):

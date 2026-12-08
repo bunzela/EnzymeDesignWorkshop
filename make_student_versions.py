@@ -263,11 +263,86 @@ run_boltz(yaml=..., output_folder=WORK / "out_tetramer")'''),
     ],
 }
 
+DAY3 = {
+    '# TODO: load the holo model and look at its last residue': [
+        (r'''holo = pyrosetta.pose_from_pdb(str(holo_pdb))           # hint: pyrosetta.pose_from_pdb(str(holo_pdb))''',
+         r'''holo = ...              # hint: pyrosetta.pose_from_pdb(str(holo_pdb))'''),
+    ],
+    '# TODO: how many atoms do Asp40 and ASH103 have?': [
+        (r'''n_asp40  = holo.residue(40).natoms()             # hint: holo.residue(40).natoms()
+n_ash103 = holo.residue(103).natoms()            # hint: same idea for residue 103''',
+         r'''n_asp40  = ...          # hint: holo.residue(40).natoms()
+n_ash103 = ...          # hint: same idea for residue 103'''),
+    ],
+    '# TODO: score the holo model': [
+        (r'''holo_score = scorefxn(holo)                       # hint: a score function is called like a function, scorefxn(holo)''',
+         r'''holo_score = ...         # hint: a score function is called like a function, scorefxn(holo)'''),
+    ],
+    '# TODO: which five residues have the highest energy?': [
+        (r'''worst5 = np.argsort(per_res)[::-1][:5] + 1      # hint:''',
+         r'''worst5 = ...            # hint:'''),
+    ],
+    '# TODO: minimize the holo model': [
+        (r'''holo_min = holo.clone()                         # hint: start from a copy, holo.clone()
+minimizer.apply(holo_min)                       # hint: minimizer.apply(holo_min)''',
+         r'''holo_min = ...          # hint: start from a copy, holo.clone()
+...                     # hint: minimizer.apply(holo_min)'''),
+    ],
+    '# TODO: compute the binding energy': [
+        (r'''binding_energy = complex_score - protein_score - ligand_score   # hint:''',
+         r'''binding_energy = ...    # hint:'''),
+    ],
+    '# TODO: load the apo model, then score it against the protein half of the complex': [
+        (r'''apo = pyrosetta.pose_from_pdb(str(WORK / "ksi_apo.pdb"))    # hint: pyrosetta.pose_from_pdb(...)
+protein_pred = holo.split_by_chain(1)           # hint: the protein as predicted with the ligand''',
+         r'''apo = ...               # hint: pyrosetta.pose_from_pdb(str(WORK / "ksi_apo.pdb"))
+protein_pred = ...      # hint: the protein as predicted with the ligand, holo.split_by_chain(1)'''),
+    ],
+    '# TODO: make Y16F and its wild type control, then compute both ΔΔG values': [
+        (r'''wt16 = holo_min.clone()                         # hint: copy the D40N cell, then change 40 to 16, "D" to "Y" and "N" to "F"
+mutate_residue(wt16, 16, "Y", 8.0, scorefxn)
+minimizer.apply(wt16)
+
+y16f = holo_min.clone()
+mutate_residue(y16f, 16, "F", 8.0, scorefxn)
+minimizer.apply(y16f)
+
+wt16_protein = scorefxn(wt16.split_by_chain(1))
+wt16_binding = scorefxn(wt16) - wt16_protein - scorefxn(wt16.split_by_chain(2))
+y16f_protein = scorefxn(y16f.split_by_chain(1))
+y16f_binding = scorefxn(y16f) - y16f_protein - scorefxn(y16f.split_by_chain(2))''',
+         r'''wt16 = ...              # hint: copy the D40N cell, then change 40 to 16, "D" to "Y" and "N" to "F"
+...'''),
+    ],
+    '# TODO: how much do the five runs differ from each other?': [
+        (r'''total_mean, total_sd = np.mean(totals), np.std(totals, ddof=1)      # hint:''',
+         r'''total_mean, total_sd = ..., ...     # hint:'''),
+        (r'''bind_mean,  bind_sd  = np.mean(binds), np.std(binds, ddof=1)        # hint:''',
+         r'''bind_mean,  bind_sd  = ..., ...     # hint:'''),
+    ],
+    '# TODO: measure Asp103 the same way, taking whichever of OD1 and OD2 is closer': [
+        (r'''    asp103 = min(model["A"][103][name] - o for name in ("OD1", "OD2") for o in lig_O)   # hint: see above''',
+         r'''    asp103 = ...        # hint: min(model["A"][103][name] - o for name in ("OD1", "OD2") for o in lig_O)'''),
+    ],
+    '# TODO: minimize the crystal structure and compare it with the minimized Boltz-2 model': [
+        (r'''xtal_min = xtal.clone()                         # hint: start from a copy, xtal.clone()
+minimizer.apply(xtal_min)                       # hint: minimizer.apply(xtal_min)''',
+         r'''xtal_min = ...          # hint: start from a copy, xtal.clone()
+...                     # hint: minimizer.apply(xtal_min)'''),
+    ],
+    '# TODO: which five residues hold equilenin most strongly?': [
+        (r'''best5 = np.argsort(contact)[:5] + 1             # hint:''',
+         r'''best5 = ...             # hint:'''),
+    ],
+}
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
     ("Day2_Protein_structure_prediction_MPI_solutions.ipynb",     "Day2_Protein_structure_prediction_MPI.ipynb",     DAY2_MPI),
     ("Day2_Protein_structure_prediction_UMR_solutions.ipynb",     "Day2_Protein_structure_prediction_UMR.ipynb",     DAY2_UMR),
+    ("Day3_Physics_based_structure_analysis_MPI_solutions.ipynb", "Day3_Physics_based_structure_analysis_MPI.ipynb", DAY3),
+    ("Day3_Physics_based_structure_analysis_UMR_solutions.ipynb", "Day3_Physics_based_structure_analysis_UMR.ipynb", DAY3),
 ]
 
 
