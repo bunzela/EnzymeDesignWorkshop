@@ -336,6 +336,35 @@ minimizer.apply(xtal_min)                       # hint: minimizer.apply(xtal_min
     ],
 }
 
+DAY4 = {
+    '# TODO: how far from the ligand should design reach?': [
+        (r'''SHELL = 6.0             # hint: 6.0 is a tight pocket, 8.0 a generous one''',
+         r'''SHELL = ...             # hint: 6.0 is a tight pocket, 8.0 a generous one'''),
+    ],
+    '# TODO: which positions did design change?': [
+        (r'''mutations = [f"{start.sequence()[i-1]}{i}{design1.sequence()[i-1]}"
+             for i in design_positions if start.sequence()[i-1] != design1.sequence()[i-1]]   # hint: compare the two sequences at each i''',
+         r'''mutations = [f"..."
+             for i in design_positions if ...]   # hint: compare the two sequences at each i'''),
+    ],
+    '# TODO: binding energy of the design': [
+        (r'''design1_binding = scorefxn(design1) - scorefxn(design1.split_by_chain(1)) - scorefxn(design1.split_by_chain(2))   # hint: complex minus protein minus equilenin''',
+         r'''design1_binding = ...   # hint: complex minus protein minus equilenin'''),
+    ],
+    '# TODO: which design has the tightest binding?': [
+        (r'''best = int(np.argmin(binds))    # hint: the position of the smallest value in binds''',
+         r'''best = ...                      # hint: the position of the smallest value in binds'''),
+    ],
+    '# TODO: read pTM and ipTM for each predicted design': [
+        (r'''    conf      = json.loads(conf_file.read_text())      # hint: json.loads(conf_file.read_text()), as on Day 2''',
+         r'''    conf      = ...                                   # hint: json.loads(conf_file.read_text()), as on Day 2'''),
+    ],
+    '# TODO: did generation 2 improve, and did it find anything new?': [
+        (r'''new_muts  = set().union(*gen2_muts) - gen1_muts     # hint: everything generation 2 found, minus everything generation 1 found''',
+         r'''new_muts  = ...                                     # hint: everything generation 2 found, minus everything generation 1 found'''),
+    ],
+}
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
@@ -343,6 +372,8 @@ BUILDS = [
     ("Day2_Protein_structure_prediction_UMR_solutions.ipynb",     "Day2_Protein_structure_prediction_UMR.ipynb",     DAY2_UMR),
     ("Day3_Physics_based_structure_analysis_MPI_solutions.ipynb", "Day3_Physics_based_structure_analysis_MPI.ipynb", DAY3),
     ("Day3_Physics_based_structure_analysis_UMR_solutions.ipynb", "Day3_Physics_based_structure_analysis_UMR.ipynb", DAY3),
+    ("Day4_Physics_based_sequence_design_MPI_solutions.ipynb",   "Day4_Physics_based_sequence_design_MPI.ipynb",   DAY4),
+    ("Day4_Physics_based_sequence_design_UMR_solutions.ipynb",   "Day4_Physics_based_sequence_design_UMR.ipynb",   DAY4),
 ]
 
 
