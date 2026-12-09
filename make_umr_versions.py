@@ -20,7 +20,7 @@ the MPI notebook, then either replaces pieces of that cell, replaces it whole,
 or deletes it. If a locator stops matching exactly once, the script stops, so a
 UMR notebook can never quietly drift away from its MPI original.
 
-Days 1, 3, 4 and 9 need no GPU at all: their UMR version is a copy plus that line.
+Days 1, 3 and 9 need no GPU at all: their UMR version is a copy plus that line.
 """
 
 import ast
@@ -56,6 +56,23 @@ DAY3 = [
     ("## -1. Install missing packages", "delete", None),
     ("PyRosetta is not part of the cluster setup", "delete", None),
     ("importlib.util.find_spec(\"pyrosetta\")", "delete", None),
+]
+
+# --------------------------------------------------------------------------
+# Day 4 - the core is PyRosetta on the CPU and needs nothing. Extra E.2 predicts
+# the designs with Boltz-2, which is the one step that wants a GPU.
+# --------------------------------------------------------------------------
+
+DAY4 = [
+    # the helper comes from workshop.py, as on Day 2
+    ("# Initiate PyRosetta, exactly as on Day 3", "edit", [
+        ("import subprocess, time, os, json, warnings\n",
+         "import subprocess, time, os, json, warnings\nfrom workshop import run_boltz\n"),
+    ]),
+    # E.2: the cluster runs the boltz command, Marburg hands it to the cloud GPU
+    ("boltz predict", "replace_whole_code", '''for k in best5:
+    run_boltz(yaml=WORK / f"design_{k+1}.yaml", output_folder=WORK / f"out_design_{k+1}")
+    print(f"design {k+1} predicted")'''),
 ]
 
 # --------------------------------------------------------------------------
@@ -346,7 +363,7 @@ run_boltz(yaml=yaml, output_folder=out_dir)"""),
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL", DAY1),
     ("Day3_Physics_based_structure_analysis", DAY3),
-    ("Day4_Physics_based_sequence_design", []),
+    ("Day4_Physics_based_sequence_design", DAY4),
     ("Day5_Deep_learning_sequence_design", DAY5),
     ("Day6_Enzyme_dynamics", DAY6),
     ("Day7_De_novo_backbone_design", DAY7),
