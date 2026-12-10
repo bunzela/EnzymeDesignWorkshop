@@ -85,15 +85,14 @@ DAY5 = [
         ("import subprocess, sys, time, os, json, warnings\n",
          "import subprocess, sys, time, os, json, warnings\nfrom workshop import run_boltz, run_mpnn\n"),
         ("""
+
 # Where LigandMPNN lives on the cluster. One shared clone, read by everyone.
 MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")    # the folder holding run.py
 MPNN_PARAMS = MPNN_DIR / "model_params"            # the trained weights
 
-print("start structure :", START_CIF, "   exists:", START_CIF.exists())
-print("LigandMPNN      :", MPNN_DIR / "run.py", "   exists:", (MPNN_DIR / "run.py").exists())
-print("weights         :", MPNN_PARAMS, "   exists:", MPNN_PARAMS.is_dir())""",
-         """
-print("start structure :", START_CIF, "   exists:", START_CIF.exists())"""),
+print("LigandMPNN :", MPNN_DIR / "run.py", "   exists:", (MPNN_DIR / "run.py").exists())
+print("weights    :", MPNN_PARAMS, "   exists:", MPNN_PARAMS.is_dir())""",
+         """"""),
     ]),
     ("The two paths at the bottom point at the shared LigandMPNN clone on the cluster:", "whole",
      "Run the next cell as is. Nothing to change here."),
