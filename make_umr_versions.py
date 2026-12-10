@@ -82,29 +82,33 @@ DAY4 = [
 DAY5 = [
     # imports: the helpers replace the cluster paths
     ("START_CIF = INPUT / \"Structures\" / \"ksi_holo_model_0.cif\"", "edit", [
-        ("import subprocess, time, os, json, warnings\n",
-         "import subprocess, time, os, json, warnings\nfrom workshop import run_boltz, run_mpnn\n"),
+        ("import subprocess, sys, time, os, json, warnings\n",
+         "import subprocess, sys, time, os, json, warnings\nfrom workshop import run_boltz, run_mpnn\n"),
         ("""
-# Where LigandMPNN lives on the cluster. An instructor confirms these two.
-MPNN_ENV = "ligandmpnn"                     # the conda environment
-MPNN_DIR = Path("/opt/LigandMPNN")          # the folder holding run.py
+# Where LigandMPNN lives on the cluster. One shared clone, read by everyone.
+MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")    # the folder holding run.py
+MPNN_PARAMS = MPNN_DIR / "model_params"            # the trained weights
 
 print("start structure :", START_CIF, "   exists:", START_CIF.exists())
-print("LigandMPNN      :", MPNN_DIR / "run.py", "   exists:", (MPNN_DIR / "run.py").exists())""",
+print("LigandMPNN      :", MPNN_DIR / "run.py", "   exists:", (MPNN_DIR / "run.py").exists())
+print("weights         :", MPNN_PARAMS, "   exists:", MPNN_PARAMS.is_dir())""",
          """
 print("start structure :", START_CIF, "   exists:", START_CIF.exists())"""),
     ]),
-    ("The two settings at the bottom say where LigandMPNN lives on the cluster.", "whole",
+    ("The two paths at the bottom point at the shared LigandMPNN clone on the cluster:", "whole",
      "Run the next cell as is. Nothing to change here."),
     # the design run
     ("MPNN_OUT    = WORK / \"mpnn_out\"", "edit", [
-        ("""cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {MPNN_ENV} --no-capture-output "
-       f"python {MPNN_DIR / 'run.py'} --model_type ligand_mpnn "
-       f"--pdb_path {MPNN_PDB} --out_folder {MPNN_OUT} "
-       f"--batch_size {N_SEQ} --number_of_batches 1 "
-       f"--temperature {TEMPERATURE} --seed 37 "
-       f"--pack_side_chains 1 --number_of_packs_per_design 1").split()
-cmd += ["--redesigned_residues", redesign_spec]   # one argument that holds spaces, so it goes in whole
+        ("""# run.py defaults its weights to ./model_params, which would be looked for in this
+# folder rather than next to the program, so both checkpoints are named in full.
+cmd = [sys.executable, str(MPNN_DIR / "run.py"), "--model_type", "ligand_mpnn",
+       "--checkpoint_ligand_mpnn", str(MPNN_PARAMS / "ligandmpnn_v_32_010_25.pt"),
+       "--checkpoint_path_sc",     str(MPNN_PARAMS / "ligandmpnn_sc_v_32_002_16.pt"),
+       "--pdb_path", str(MPNN_PDB), "--out_folder", str(MPNN_OUT),
+       "--batch_size", str(N_SEQ), "--number_of_batches", "1",
+       "--temperature", str(TEMPERATURE), "--seed", "37",
+       "--pack_side_chains", "1", "--number_of_packs_per_design", "1",
+       "--redesigned_residues", redesign_spec]
 
 t0  = time.time()
 run = subprocess.run(cmd, capture_output=True, text=True)
@@ -117,7 +121,7 @@ if run.returncode != 0:                            # the run failed, so show why
          redesigned_residues=redesign_spec)"""),
     ]),
     # folding the designs back up with Boltz-2
-    ("N_PREDICT = 3", "edit", [
+    ("N_PREDICT = 10", "edit", [
         ("""    out_dir = WORK / f"out_{name}"
     out_dir.mkdir(exist_ok=True, parents=True)
     cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n boltz --no-capture-output "
@@ -134,12 +138,12 @@ if run.returncode != 0:                            # the run failed, so show why
     ]),
     # extra task: three temperatures
     ("# Sample the same protein at three temperatures", "edit", [
-        ("""    cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {MPNN_ENV} --no-capture-output "
-           f"python {MPNN_DIR / 'run.py'} --model_type ligand_mpnn "
-           f"--pdb_path {MPNN_PDB} --out_folder {out} "
-           f"--batch_size 30 --number_of_batches 1 "
-           f"--temperature {temp} --seed 37").split()
-    cmd += ["--redesigned_residues", redesign_spec]
+        ("""    cmd = [sys.executable, str(MPNN_DIR / "run.py"), "--model_type", "ligand_mpnn",
+           "--checkpoint_ligand_mpnn", str(MPNN_PARAMS / "ligandmpnn_v_32_010_25.pt"),
+           "--pdb_path", str(MPNN_PDB), "--out_folder", str(out),
+           "--batch_size", "30", "--number_of_batches", "1",
+           "--temperature", str(temp), "--seed", "37",
+           "--redesigned_residues", redesign_spec]
     subprocess.run(cmd, capture_output=True, text=True)""",
          """    run_mpnn(pdb=MPNN_PDB, output_folder=out,
              batch_size=30, temperature=temp,
