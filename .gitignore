@@ -2,6 +2,9 @@
 # so students regenerate it and it does not belong in the repository.
 /*/
 !/Input_Files/
+!/Solutions/
+!/Presentations/
+/Solutions/*/
 
 # Jupyter
 .ipynb_checkpoints/

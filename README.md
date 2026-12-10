@@ -15,9 +15,11 @@ Every day comes in two versions. Take the one for the machine you work on: **MPI
 
 ## Solutions
 
-Days 1 to 3 also have worked solutions, as `_MPI_solutions.ipynb` and `_UMR_solutions.ipynb`. Try each exercise yourself before you open them.
+Days 1 to 3 also have worked solutions, as `_MPI_solutions.ipynb` and `_UMR_solutions.ipynb` in `Solutions/`. Try each exercise yourself before you open them.
 
 ## Slides
+
+The slides are in `Presentations/`.
 
 | Day | |
 |---|---|
