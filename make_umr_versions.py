@@ -88,10 +88,7 @@ DAY5 = [
 
 # Where LigandMPNN lives on the cluster. One shared clone, read by everyone.
 MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")    # the folder holding run.py
-MPNN_PARAMS = MPNN_DIR / "model_params"            # the trained weights
-
-print("LigandMPNN :", MPNN_DIR / "run.py", "   exists:", (MPNN_DIR / "run.py").exists())
-print("weights    :", MPNN_PARAMS, "   exists:", MPNN_PARAMS.is_dir())""",
+MPNN_PARAMS = MPNN_DIR / "model_params"            # the trained weights""",
          """"""),
     ]),
     ("The two paths at the bottom point at the shared LigandMPNN clone on the cluster:", "whole",
