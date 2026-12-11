@@ -365,6 +365,32 @@ DAY4 = {
     ],
 }
 
+DAY5 = {
+    '# TODO: which residues must LigandMPNN not touch?': [
+        (r"""CATALYTIC = [16, 40, 103]   # hint: [16, 40, 103], the three catalytic residues""",
+         r"""CATALYTIC = ...             # hint: [16, 40, 103], the three catalytic residues"""),
+    ],
+    '# TODO: build one row per design, then sort so the most confident comes first': [
+        (r"""    rows.append((int(f["id"]), float(f["overall_confidence"]), float(f["ligand_confidence"]), muts, s))""",
+         r"""    rows.append(...)   # hint: one tuple: (id, overall_confidence, ligand_confidence, muts, s)"""),
+        (r"""rows.sort(key=lambda r: -r[1])      # hint: key=lambda r: -r[1] puts the highest overall_confidence first""",
+         r"""rows.sort(...)                      # hint: key=lambda r: -r[1] puts the highest overall_confidence first"""),
+    ],
+    '# TODO: which prediction is the most convincing?': [
+        (r"""best = max(predicted, key=lambda p: p[3]["iptm"])       # hint: the highest ipTM""",
+         r"""best = ...                                              # hint: the highest ipTM"""),
+    ],
+    '# TODO: does a design that MPNN liked fold back better?': [
+        (r"""mpnn_conf = np.array([m[0] for m in mine])
+iptm      = np.array([m[1] for m in mine])
+ptm       = np.array([m[2] for m in mine])   # hint: one array per column of mine""",
+         r"""mpnn_conf = ...
+iptm      = ...
+ptm       = ...                              # hint: one array per column of mine"""),
+    ],
+}
+
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
@@ -374,6 +400,8 @@ BUILDS = [
     ("Day3_Physics_based_structure_analysis_UMR_solutions.ipynb", "Day3_Physics_based_structure_analysis_UMR.ipynb", DAY3),
     ("Day4_Physics_based_sequence_design_MPI_solutions.ipynb",   "Day4_Physics_based_sequence_design_MPI.ipynb",   DAY4),
     ("Day4_Physics_based_sequence_design_UMR_solutions.ipynb",   "Day4_Physics_based_sequence_design_UMR.ipynb",   DAY4),
+    ("Day5_Deep_learning_sequence_design_MPI_solutions.ipynb",   "Day5_Deep_learning_sequence_design_MPI.ipynb",   DAY5),
+    ("Day5_Deep_learning_sequence_design_UMR_solutions.ipynb",   "Day5_Deep_learning_sequence_design_UMR.ipynb",   DAY5),
 ]
 
 
