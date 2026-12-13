@@ -185,6 +185,7 @@ print("Running on:", simulation.context.getPlatform().getName())""",
 print("system built:", system.getNumParticles(), "particles")"""),
     ]),
     ("will not work on VIPER", "delete", None),
+    ("could not further clean the code", "delete", None),
     ("Check that the cell prints CUDA.", "whole",
      "`run_min_md` takes the system you just built and runs all three steps on a cloud GPU. It writes everything "
      "into the output folder: `minimization.csv` with the energy of every tenth minimization step, `heating.csv` and "
