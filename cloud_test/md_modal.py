@@ -96,23 +96,26 @@ def simulate(
     # Minimize here: on the GPU this is seconds, against minutes on a CPU.
     # The trace comes back in _md_log.txt so the notebook can still show the
     # energy coming down, just after the fact rather than live.
-    trace = []                  # (step, energy) for the students to plot
+    passes = [[]]               # OpenMM restarts the minimizer as it tightens the bond constraints
 
     class _Trace(openmm.MinimizationReporter):
         def __init__(self):
             super().__init__()      # without this the reporter is never called
 
         def report(self, iteration, x, grad, args):
+            if iteration == 0 and passes[-1]:
+                passes.append([])   # a restart
             if iteration % 10 == 0:
-                trace.append(args["system energy"])
+                passes[-1].append(args["system energy"])
             return False
 
     if minimize:
         t0 = time.time()
         simulation.minimizeEnergy(reporter=_Trace())
+        kept = [e for p in (passes[1:] or passes) for e in p]   # drop the first pass
         (work / "minimization.csv").write_text(
-            "step,energy\n" + "".join(f"{n * 10},{e:.1f}\n" for n, e in enumerate(trace)))
-        log.append(f"minimization: {len(trace) * 10} steps in {time.time() - t0:.0f} s")
+            "step,energy\n" + "".join(f"{n * 10},{e:.1f}\n" for n, e in enumerate(kept)))
+        log.append(f"minimization: {len(passes)} passes, {len(kept) * 10} steps kept, {time.time() - t0:.0f} s")
     else:
         log.append("minimization skipped; positions arrived minimized")
 

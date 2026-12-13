@@ -392,9 +392,7 @@ ptm       = ...                              # hint: one array per column of min
 
 
 DAY6 = {
-    '# TODO: how long did the production run take?': [
-        (r'''minutes = PROD_NS / prod_speed[-1] * 24 * 60     # hint: PROD_NS / prod_speed[-1] * 24 * 60''',
-         r'''minutes = ...                                    # hint: PROD_NS / prod_speed[-1] * 24 * 60'''),
+    '# TODO: run MD of best designs from Rosetta and MPNN design campaign!': [
     ],
     '# TODO: count the water molecules and the ions': [
         (r'''n_water    = residue_names.count("HOH")     # hint: residue_names.count("HOH")''',
