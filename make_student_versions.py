@@ -392,10 +392,6 @@ ptm       = ...                              # hint: one array per column of min
 
 
 DAY6 = {
-    '# TODO: how many hydrogens did OpenMM add?': [
-        (r'''n_after = modeller.topology.getNumAtoms()   # hint: modeller.topology.getNumAtoms()''',
-         r'''n_after = ...                               # hint: modeller.topology.getNumAtoms()'''),
-    ],
     '# TODO: count the water molecules and the ions': [
         (r'''n_water    = residue_names.count("HOH")     # hint: residue_names.count("HOH")''',
          r'''n_water    = ...                            # hint: residue_names.count("HOH")'''),
