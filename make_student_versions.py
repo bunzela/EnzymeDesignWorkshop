@@ -392,6 +392,10 @@ ptm       = ...                              # hint: one array per column of min
 
 
 DAY6 = {
+    '# TODO: how long did the production run take?': [
+        (r'''minutes = PROD_NS / prod_speed[-1] * 24 * 60     # hint: PROD_NS / prod_speed[-1] * 24 * 60''',
+         r'''minutes = ...                                    # hint: PROD_NS / prod_speed[-1] * 24 * 60'''),
+    ],
     '# TODO: count the water molecules and the ions': [
         (r'''n_water    = residue_names.count("HOH")     # hint: residue_names.count("HOH")''',
          r'''n_water    = ...                            # hint: residue_names.count("HOH")'''),
@@ -424,19 +428,7 @@ DAY6 = {
     ],
 }
 
-DAY6_MPI = DAY6 | {
-    '# TODO: how long will the production run take?': [
-        (r'''minutes = PROD_NS / speed[-1] * 24 * 60     # hint: PROD_NS / speed[-1] * 24 * 60''',
-         r'''minutes = ...                               # hint: PROD_NS / speed[-1] * 24 * 60'''),
-    ],
-}
 
-DAY6_UMR = DAY6 | {
-    '# TODO: how long did the production run take?': [
-        (r'''minutes = PROD_NS / prod_speed[-1] * 24 * 60     # hint: PROD_NS / prod_speed[-1] * 24 * 60''',
-         r'''minutes = ...                                    # hint: PROD_NS / prod_speed[-1] * 24 * 60'''),
-    ],
-}
 
 
 BUILDS = [
@@ -450,8 +442,8 @@ BUILDS = [
     ("Day4_Physics_based_sequence_design_UMR_solutions.ipynb",   "Day4_Physics_based_sequence_design_UMR.ipynb",   DAY4),
     ("Day5_Deep_learning_sequence_design_MPI_solutions.ipynb",   "Day5_Deep_learning_sequence_design_MPI.ipynb",   DAY5),
     ("Day5_Deep_learning_sequence_design_UMR_solutions.ipynb",   "Day5_Deep_learning_sequence_design_UMR.ipynb",   DAY5),
-    ("Day6_Enzyme_dynamics_MPI_solutions.ipynb",                 "Day6_Enzyme_dynamics_MPI.ipynb",                 DAY6_MPI),
-    ("Day6_Enzyme_dynamics_UMR_solutions.ipynb",                 "Day6_Enzyme_dynamics_UMR.ipynb",                 DAY6_UMR),
+    ("Day6_Enzyme_dynamics_MPI_solutions.ipynb",                 "Day6_Enzyme_dynamics_MPI.ipynb",                 DAY6),
+    ("Day6_Enzyme_dynamics_UMR_solutions.ipynb",                 "Day6_Enzyme_dynamics_UMR.ipynb",                 DAY6),
 ]
 
 

@@ -170,11 +170,10 @@ DAY6 = [
     ("from pathlib import Path\nfrom Bio.PDB import MMCIFParser, PDBIO\nfrom Bio.PDB.Atom import Atom", "edit", [
         ("import time, warnings\n", "import time, warnings\nfrom workshop import run_min_md\n"),
     ]),
-    ("## 2. Minimize and equilibrate", "whole", "## 2. Minimize, equilibrate and run"),
     ("You are now ready to run a simulation with your system!", "edit", [
-        ("- **Heat** runs 100 ps of MD, starting the atoms at 10 K and letting the thermostat bring them to 300 K.",
-         "- **Heat** runs 100 ps of MD, starting the atoms at 10 K and letting the thermostat bring them to 300 K.\n\n"
-         "To keep things simple for you, we prepared a script that runs both in one go (see `run_min_md` below)."),
+        ("- **Production** runs 5 ns of MD at 300 K and 1 bar. This is the part you analyze.",
+         "- **Production** runs 5 ns of MD at 300 K and 1 bar. This is the part you analyze.\n\n"
+         "All three need a GPU, so they happen together in one call to `run_min_md`, which we prepared for you."),
     ]),
     # build the system, but do not start a simulation here
     ("system = forcefield.createSystem(modeller.topology", "edit", [
@@ -186,37 +185,17 @@ print("Running on:", simulation.context.getPlatform().getName())""",
 print("system built:", system.getNumParticles(), "particles")"""),
     ]),
     ("Check that the cell prints CUDA.", "whole",
-     "`run_min_md` does the whole of section 2 and section 3 in one call on a cloud GPU: it minimizes the system, "
-     "heats it to 300 K, equilibrates it and runs the production dynamics. "
-     "It takes the system you just built and writes the output to the output folder: `equilibration.csv` and "
-     "`production.csv` from the reporters, `system.pdb` with the atoms, `trajectory.dcd` with the frames, "
-     "and `_md_log.txt` with what happened.\n\n"
+     "`run_min_md` takes the system you just built and runs all three steps on a cloud GPU. It writes everything "
+     "into the output folder: `minimization.csv` with the energy of every tenth minimization step, `heating.csv` and "
+     "`production.csv` from the reporters, `system.pdb` with the atoms, `trajectory.dcd` with the frames, and "
+     "`_md_log.txt` with what happened.\n\n"
      "This is the long cell of the day. Five nanoseconds take a few minutes on the card."),
-    # the single run replaces the local minimisation
-    ("energy_before = simulation.context.getState(getEnergy=True).getPotentialEnergy()", "replace_whole_code", DAY6_RUN_CELL),
-    ("How much did minimization lower the energy?", "edit", [
-        ("How much did minimization lower the energy?", "How much did minimization lower the energy? The log printed above tells you."),
-    ]),
-    ("### 2.2 Equilibrate", "whole", "### 2.2 How the equilibration went"),
-    ("The next cell starts every atom at 10 K and runs 100 ps", "whole",
-     "During the heating every atom started at 10 K and the thermostat brought the system to 300 K, with "
-     "temperature and density recorded every picosecond. The next cells read that record back."),
-    # the equilibration run itself happened on the GPU
+    # the single call replaces the three local runs
+    ("# The minimization writes its energies to a file", "replace_whole_code", DAY6_RUN_CELL),
     ("HEAT_PS  = 100                                          # length of the heating in ps", "delete", None),
-    ("## 3. Run it", "whole", "## 3. The production run"),
-    ("Everything so far was preparation.", "whole",
-     "Everything before it was preparation. The production run is the part you analyze, "
-     "and one frame was saved every 10 ps. Its own record is in `production.csv`, which holds the same five columns "
-     "as the equilibration, so you can work out how fast the card ran."),
-    ("# TODO: how long will the production run take?", "replace_whole_code",
-     '''# TODO: how long did the production run take?
-prod_time, prod_energy, prod_temperature, prod_density, prod_speed = np.loadtxt(RUN / "production.csv", delimiter=",", unpack=True)
-
-minutes = PROD_NS / prod_speed[-1] * 24 * 60     # hint: PROD_NS / prod_speed[-1] * 24 * 60
-
-print(f"{PROD_NS} ns at {prod_speed[-1]:.0f} ns/day take about {minutes:.0f} minutes")'''),
-    ("SAVE_PS = 10                                            # one frame every 10 ps", "delete", None),
+    ("PROD_NS = 5                                             # length of the production run in ns", "delete", None),
 ]
+
 
 # --------------------------------------------------------------------------
 # Day 7 - RFdiffusion3, LigandMPNN, Boltz-2
