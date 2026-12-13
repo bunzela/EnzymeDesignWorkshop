@@ -186,7 +186,8 @@ print("Running on:", simulation.context.getPlatform().getName())""",
 print("system built:", system.getNumParticles(), "particles")"""),
     ]),
     ("Check that the cell prints CUDA.", "whole",
-     "`run_min_md` minimizes the system, equilibrates it and runs the production dynamics on a cloud GPU. "
+     "`run_min_md` does the whole of section 2 and section 3 in one call on a cloud GPU: it minimizes the system, "
+     "heats it to 300 K, equilibrates it and runs the production dynamics. "
      "It takes the system you just built and writes the output to the output folder: `equilibration.csv` and "
      "`production.csv` from the reporters, `system.pdb` with the atoms, `trajectory.dcd` with the frames, "
      "and `_md_log.txt` with what happened.\n\n"
@@ -198,8 +199,8 @@ print("system built:", system.getNumParticles(), "particles")"""),
     ]),
     ("### 2.2 Equilibrate", "whole", "### 2.2 How the equilibration went"),
     ("The next cell gives every atom a random velocity that matches 300 K", "whole",
-     "During the equilibration every atom was given a random velocity matching 300 K, and temperature and density "
-     "were recorded every picosecond. The next cells read that record back."),
+     "During the equilibration every atom was given a random velocity matching 300 K, which is the heating step, and "
+     "temperature and density were recorded every picosecond. The next cells read that record back."),
     # the equilibration run itself happened on the GPU
     ("EQUIL_PS = 100                                          # length of the equilibration in ps", "delete", None),
     ("## 3. Run it", "whole", "## 3. The production run"),
