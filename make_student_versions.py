@@ -400,10 +400,6 @@ DAY6 = {
         (r'''n_chloride = residue_names.count("CL")      # hint: residue_names.count("CL")''',
          r'''n_chloride = ...                            # hint: residue_names.count("CL")'''),
     ],
-    '# TODO: plot the density of the system during equilibration': [
-        (r'''plt.plot(time_ps, density)  # hint: density''',
-         r'''plt.plot(time_ps, ...)      # hint: density'''),
-    ],
     '# TODO: calculate the RMSF of every Cα atom': [
         (r'''rmsf = md.rmsf(traj, traj, 0, atom_indices=ca) * 10    # hint: md.rmsf(traj, traj, 0, atom_indices=ca) * 10''',
          r'''rmsf = ...                                             # hint: md.rmsf(traj, traj, 0, atom_indices=ca) * 10'''),

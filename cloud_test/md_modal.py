@@ -8,7 +8,7 @@ Deploy once:
 The system is built where the notebook runs: adding OXT, the ASH variant on
 Asp103, solvation, the restraint force. None of that needs a GPU and all of it
 is the point of Day 6, so it stays in the notebook. What comes here is only the
-part that needs the card -- minimisation, equilibration and production.
+part that needs the card -- minimization, equilibration and production.
 
 The System and Integrator arrive as OpenMM XML, which is portable, rather than
 as a checkpoint, which is tied to the machine that wrote it.
@@ -40,25 +40,25 @@ def simulate(
     system_xml: str,
     integrator_xml: str,
     topology_pdb: bytes,
-    equil_ps: int = 100,
+    heat_ps: int = 100,
     prod_ns: float = 5.0,
     save_ps: int = 10,
-    minimise: bool = True,
+    minimize: bool = True,
 ) -> dict[str, bytes]:
     """
-    Minimise, equilibrate, then run production. Returns every file written.
+    Minimize, equilibrate, then run production. Returns every file written.
 
-    Minimisation happens here because on a GPU it takes seconds, where the
+    Minimization happens here because on a GPU it takes seconds, where the
     same thing on the notebook's CPU takes minutes. The energy trace comes
     back in _md_log.txt.
 
     system_xml      the System the notebook built, serialised
     integrator_xml  the Integrator it built, serialised
     topology_pdb    topology and starting positions
-    equil_ps        equilibration length, picoseconds
+    heat_ps         heating length, picoseconds
     prod_ns         production length, nanoseconds
     save_ps         one frame every this many picoseconds
-    minimise        minimise here first; False if the caller already did
+    minimize        minimize here first; False if the caller already did
     """
     import tempfile
     import time
@@ -93,42 +93,41 @@ def simulate(
 
     log = [f"platform: {simulation.context.getPlatform().getName()}"]
 
-    # Minimise here: on the GPU this is seconds, against minutes on a CPU.
+    # Minimize here: on the GPU this is seconds, against minutes on a CPU.
     # The trace comes back in _md_log.txt so the notebook can still show the
     # energy coming down, just after the fact rather than live.
+    trace = []                  # (step, energy) for the students to plot
+
     class _Trace(openmm.MinimizationReporter):
         def __init__(self):
             super().__init__()      # without this the reporter is never called
-            self.t0 = time.time()
 
         def report(self, iteration, x, grad, args):
-            if iteration % 100 == 0:
-                log.append(f"  minimise {iteration:5d}  "
-                           f"{args['system energy']:14.1f} kJ/mol  "
-                           f"{time.time() - self.t0:5.1f} s")
+            if iteration % 10 == 0:
+                trace.append(args["system energy"])
             return False
 
-    if minimise:
-        before = simulation.context.getState(getEnergy=True).getPotentialEnergy()
+    if minimize:
         t0 = time.time()
         simulation.minimizeEnergy(reporter=_Trace())
-        after = simulation.context.getState(getEnergy=True).getPotentialEnergy()
-        log.append(f"minimisation: {before} -> {after} in {time.time() - t0:.0f} s")
+        (work / "minimization.csv").write_text(
+            "step,energy\n" + "".join(f"{n * 10},{e:.1f}\n" for n, e in enumerate(trace)))
+        log.append(f"minimization: {len(trace) * 10} steps in {time.time() - t0:.0f} s")
     else:
-        log.append("minimisation skipped; positions arrived minimised")
+        log.append("minimization skipped; positions arrived minimized")
 
     dt_ps = integrator.getStepSize().value_in_unit(unit.picoseconds)
 
-    # --- equilibration, with the restraint the notebook put in the System ---
-    simulation.context.setVelocitiesToTemperature(300 * unit.kelvin)
+    # --- heating: start cold, the thermostat pulls the system up to its target ---
+    simulation.context.setVelocitiesToTemperature(10 * unit.kelvin)
     simulation.reporters.append(
-        app_mm.StateDataReporter(str(work / "equilibration.csv"), 250, time=True,
+        app_mm.StateDataReporter(str(work / "heating.csv"), 250, time=True,
                                  potentialEnergy=True, temperature=True,
                                  density=True, speed=True)
     )
     t0 = time.time()
-    simulation.step(int(equil_ps / dt_ps))
-    log.append(f"equilibration: {equil_ps} ps in {time.time() - t0:.0f} s")
+    simulation.step(int(heat_ps / dt_ps))
+    log.append(f"heating: {heat_ps} ps in {time.time() - t0:.0f} s")
 
     simulation.reporters.clear()
 

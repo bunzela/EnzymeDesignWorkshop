@@ -157,12 +157,12 @@ if run.returncode != 0:                            # the run failed, so show why
 # of a run the students watch.
 # --------------------------------------------------------------------------
 
-DAY6_RUN_CELL = '''EQUIL_PS = 100              # length of the equilibration in ps
+DAY6_RUN_CELL = '''HEAT_PS  = 100              # length of the heating in ps
 PROD_NS  = 5                # length of the production run in ns
 SAVE_PS  = 10               # one frame every 10 ps
 
 run_min_md(system, integrator, modeller.topology, modeller.positions, output_folder=RUN,
-           equil_ps=EQUIL_PS, prod_ns=PROD_NS, save_ps=SAVE_PS)
+           heat_ps=HEAT_PS, prod_ns=PROD_NS, save_ps=SAVE_PS)
 
 print((RUN / "_md_log.txt").read_text())'''
 
@@ -172,8 +172,8 @@ DAY6 = [
     ]),
     ("## 2. Minimize and equilibrate", "whole", "## 2. Minimize, equilibrate and run"),
     ("You are now ready to run a simulation with your system!", "edit", [
-        ("- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.",
-         "- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.\n\n"
+        ("- **Heat** runs 100 ps of MD, starting the atoms at 10 K and letting the thermostat bring them to 300 K.",
+         "- **Heat** runs 100 ps of MD, starting the atoms at 10 K and letting the thermostat bring them to 300 K.\n\n"
          "To keep things simple for you, we prepared a script that runs both in one go (see `run_min_md` below)."),
     ]),
     # build the system, but do not start a simulation here
@@ -198,11 +198,11 @@ print("system built:", system.getNumParticles(), "particles")"""),
         ("How much did minimization lower the energy?", "How much did minimization lower the energy? The log printed above tells you."),
     ]),
     ("### 2.2 Equilibrate", "whole", "### 2.2 How the equilibration went"),
-    ("The next cell gives every atom a random velocity that matches 300 K", "whole",
-     "During the equilibration every atom was given a random velocity matching 300 K, which is the heating step, and "
-     "temperature and density were recorded every picosecond. The next cells read that record back."),
+    ("The next cell starts every atom at 10 K and runs 100 ps", "whole",
+     "During the heating every atom started at 10 K and the thermostat brought the system to 300 K, with "
+     "temperature and density recorded every picosecond. The next cells read that record back."),
     # the equilibration run itself happened on the GPU
-    ("EQUIL_PS = 100                                          # length of the equilibration in ps", "delete", None),
+    ("HEAT_PS  = 100                                          # length of the heating in ps", "delete", None),
     ("## 3. Run it", "whole", "## 3. The production run"),
     ("Everything so far was preparation.", "whole",
      "Everything before it was preparation. The production run is the part you analyze, "
