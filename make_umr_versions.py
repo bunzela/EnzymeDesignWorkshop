@@ -171,10 +171,12 @@ DAY6 = [
         ("import time, warnings\n", "import time, warnings\nfrom workshop import run_min_md\n"),
     ]),
     ("## 2. Minimize and equilibrate", "whole", "## 2. Minimize, equilibrate and run"),
-    ("A freshly built system is not ready to move.", "edit", [
-        ("- **Equilibrate** runs 100 ps at 300 K and 1 bar, long enough for the water to settle around the protein.",
-         "- **Equilibrate** runs 100 ps at 300 K and 1 bar, long enough for the water to settle around the protein.\n\n"
-         "Both need a GPU, and so does the production run of section 3, so they all happen together in one go."),
+    ("You are now ready to run a simulation with your system!", "edit", [
+        ("- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.",
+         "- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.\n\n"
+         "To keep things simple for you, we prepared a script that runs both in one go (see `run_min_md` below)."),
+        ("which is why equilibration and production are run separately. You run the production part in section 3.",
+         "which is why equilibration and production are usually run separately. Again, we combine both for simplicity."),
     ]),
     # build the system, but do not start a simulation here
     ("system = forcefield.createSystem(modeller.topology", "edit", [
