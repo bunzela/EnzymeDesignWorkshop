@@ -391,6 +391,74 @@ ptm       = ...                              # hint: one array per column of min
 }
 
 
+DAY6 = {
+    '# TODO: how many hydrogens did OpenMM add?': [
+        (r'''n_after = modeller.topology.getNumAtoms()   # hint: modeller.topology.getNumAtoms()''',
+         r'''n_after = ...                               # hint: modeller.topology.getNumAtoms()'''),
+    ],
+    '# TODO: count the water molecules and the ions': [
+        (r'''n_water    = residue_names.count("HOH")     # hint: residue_names.count("HOH")''',
+         r'''n_water    = ...                            # hint: residue_names.count("HOH")'''),
+        (r'''n_sodium   = residue_names.count("NA")      # hint: residue_names.count("NA")''',
+         r'''n_sodium   = ...                            # hint: residue_names.count("NA")'''),
+        (r'''n_chloride = residue_names.count("CL")      # hint: residue_names.count("CL")''',
+         r'''n_chloride = ...                            # hint: residue_names.count("CL")'''),
+    ],
+    '# TODO: plot the density of the system during equilibration': [
+        (r'''plt.plot(time_ps, density)  # hint: density''',
+         r'''plt.plot(time_ps, ...)      # hint: density'''),
+    ],
+    '# TODO: calculate the RMSF of every Cα atom': [
+        (r'''rmsf = md.rmsf(traj, traj, 0, atom_indices=ca) * 10    # hint: md.rmsf(traj, traj, 0, atom_indices=ca) * 10''',
+         r'''rmsf = ...                                             # hint: md.rmsf(traj, traj, 0, atom_indices=ca) * 10'''),
+    ],
+    '# TODO: plot the pLDDT of the Boltz-2 model along the sequence': [
+        (r'''plddt = [residue["CA"].get_bfactor() for residue in chain]     # hint: [residue["CA"].get_bfactor() for residue in chain]''',
+         r'''plddt = ...                                                    # hint: [residue["CA"].get_bfactor() for residue in chain]'''),
+    ],
+    '# TODO: measure the same distance for Asp103, whose proton sits on OD2': [
+        (r'''o_asp = traj.topology.select("protein and resSeq 103 and name OD2")[0]  # hint: traj.topology.select("protein and resSeq 103 and name OD2")[0]''',
+         r'''o_asp = ...                                                             # hint: traj.topology.select("protein and resSeq 103 and name OD2")[0]'''),
+        (r'''d_asp = md.compute_distances(traj, [[o_asp, o_lig]])[:, 0] * 10         # hint: the same as d_tyr, with o_asp''',
+         r'''d_asp = ...                                                             # hint: the same as d_tyr, with o_asp'''),
+    ],
+    '# TODO: list the runs you want to compare': [
+        (r'''names = ["ksi_holo", "design_rosetta", "design_mpnn"]    # hint: the NAME of each run, for example "design_rosetta" and "design_mpnn"''',
+         r'''names = ...                                              # hint: the NAME of each run, for example "design_rosetta" and "design_mpnn"'''),
+    ],
+    '# TODO: compare the first and the second half of the run': [
+        (r'''second_half = d_tyr[half:]  # hint: d_tyr[half:]''',
+         r'''second_half = ...           # hint: d_tyr[half:]'''),
+    ],
+    '# TODO: calculate the same RDF for O26 and plot both': [
+        (r'''pairs = traj.topology.select_pairs("resname EQU and name O26", "water and name O")    # hint: as above, with name O26''',
+         r'''pairs = ...                                                                           # hint: as above, with name O26'''),
+        (r'''r, g_O26 = md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)            # hint: md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)''',
+         r'''r, g_O26 = ...                                                                        # hint: md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)'''),
+    ],
+    '# TODO: compare the last frame with the average over the run': [
+        (r'''last_frame = n_near[-1]     # hint: n_near[-1]''',
+         r'''last_frame = ...            # hint: n_near[-1]'''),
+        (r'''average    = n_near.mean()  # hint: n_near.mean()''',
+         r'''average    = ...            # hint: n_near.mean()'''),
+    ],
+}
+
+DAY6_MPI = DAY6 | {
+    '# TODO: how long will the production run take?': [
+        (r'''minutes = PROD_NS / speed[-1] * 24 * 60     # hint: PROD_NS / speed[-1] * 24 * 60''',
+         r'''minutes = ...                               # hint: PROD_NS / speed[-1] * 24 * 60'''),
+    ],
+}
+
+DAY6_UMR = DAY6 | {
+    '# TODO: how long did the production run take?': [
+        (r'''minutes = PROD_NS / prod_speed[-1] * 24 * 60     # hint: PROD_NS / prod_speed[-1] * 24 * 60''',
+         r'''minutes = ...                                    # hint: PROD_NS / prod_speed[-1] * 24 * 60'''),
+    ],
+}
+
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
@@ -402,6 +470,8 @@ BUILDS = [
     ("Day4_Physics_based_sequence_design_UMR_solutions.ipynb",   "Day4_Physics_based_sequence_design_UMR.ipynb",   DAY4),
     ("Day5_Deep_learning_sequence_design_MPI_solutions.ipynb",   "Day5_Deep_learning_sequence_design_MPI.ipynb",   DAY5),
     ("Day5_Deep_learning_sequence_design_UMR_solutions.ipynb",   "Day5_Deep_learning_sequence_design_UMR.ipynb",   DAY5),
+    ("Day6_Enzyme_dynamics_MPI_solutions.ipynb",                 "Day6_Enzyme_dynamics_MPI.ipynb",                 DAY6_MPI),
+    ("Day6_Enzyme_dynamics_UMR_solutions.ipynb",                 "Day6_Enzyme_dynamics_UMR.ipynb",                 DAY6_UMR),
 ]
 
 

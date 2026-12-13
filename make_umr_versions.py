@@ -172,9 +172,9 @@ DAY6 = [
     ]),
     ("## 2. Minimize and equilibrate", "whole", "## 2. Minimize, equilibrate and run"),
     ("A freshly built system is not ready to move.", "edit", [
-        ("- **Equilibrate** runs 100 ps with the springs on, at 300 K and 1 bar, and then switches the springs off.",
-         "- **Equilibrate** runs 100 ps with the springs on, at 300 K and 1 bar, and then switches the springs off.\n\n"
-         "All three need a GPU, and so does the production run of section 3, so they all happen together in one go."),
+        ("- **Equilibrate** runs 100 ps at 300 K and 1 bar, long enough for the water to settle around the protein.",
+         "- **Equilibrate** runs 100 ps at 300 K and 1 bar, long enough for the water to settle around the protein.\n\n"
+         "Both need a GPU, and so does the production run of section 3, so they all happen together in one go."),
     ]),
     # build the system, but do not start a simulation here
     ("system = forcefield.createSystem(modeller.topology", "edit", [
@@ -198,14 +198,13 @@ print("system built:", system.getNumParticles(), "particles")"""),
     ]),
     ("### 2.2 Equilibrate", "whole", "### 2.2 How the equilibration went"),
     ("The next cell gives every atom a random velocity that matches 300 K", "whole",
-     "During the equilibration every atom was given a random velocity matching 300 K, the springs were held on for 100 ps, "
-     "and temperature and density were recorded every picosecond. At the end the springs were switched off. "
-     "The next cells read that record back."),
+     "During the equilibration every atom was given a random velocity matching 300 K, and temperature and density "
+     "were recorded every picosecond. The next cells read that record back."),
     # the equilibration run itself happened on the GPU
     ("EQUIL_PS = 100                                          # length of the equilibration in ps", "delete", None),
     ("## 3. Run it", "whole", "## 3. The production run"),
     ("Everything so far was preparation.", "whole",
-     "Everything before it was preparation. The production run is the part you analyze: the springs were off, "
+     "Everything before it was preparation. The production run is the part you analyze, "
      "and one frame was saved every 10 ps. Its own record is in `production.csv`, which holds the same five columns "
      "as the equilibration, so you can work out how fast the card ran."),
     ("# TODO: how long will the production run take?", "replace_whole_code",

@@ -130,13 +130,6 @@ def simulate(
     simulation.step(int(equil_ps / dt_ps))
     log.append(f"equilibration: {equil_ps} ps in {time.time() - t0:.0f} s")
 
-    # Springs off. k is a global parameter of the restraint force, so this
-    # releases it without rebuilding the System.
-    try:
-        simulation.context.setParameter("k", 0)
-        log.append("restraints released (k = 0)")
-    except Exception:
-        log.append("no restraint parameter 'k' found; nothing to release")
     simulation.reporters.clear()
 
     # --- production ---
