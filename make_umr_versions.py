@@ -175,8 +175,6 @@ DAY6 = [
         ("- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.",
          "- **Equilibrate** runs 100 ps MD simulation at 300 K and 1 bar.\n\n"
          "To keep things simple for you, we prepared a script that runs both in one go (see `run_min_md` below)."),
-        ("which is why equilibration and production are run separately. You run the production part in section 3.",
-         "which is why equilibration and production are usually run separately. Again, we combine both for simplicity."),
     ]),
     # build the system, but do not start a simulation here
     ("system = forcefield.createSystem(modeller.topology", "edit", [
