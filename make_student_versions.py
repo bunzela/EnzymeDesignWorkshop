@@ -430,18 +430,6 @@ DAY6 = {
         (r'''second_half = d_tyr[half:]  # hint: d_tyr[half:]''',
          r'''second_half = ...           # hint: d_tyr[half:]'''),
     ],
-    '# TODO: calculate the same RDF for O26 and plot both': [
-        (r'''pairs = traj.topology.select_pairs("resname EQU and name O26", "water and name O")    # hint: as above, with name O26''',
-         r'''pairs = ...                                                                           # hint: as above, with name O26'''),
-        (r'''r, g_O26 = md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)            # hint: md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)''',
-         r'''r, g_O26 = ...                                                                        # hint: md.compute_rdf(traj, pairs, r_range=(0.0, 1.0), bin_width=0.01)'''),
-    ],
-    '# TODO: compare the last frame with the average over the run': [
-        (r'''last_frame = n_near[-1]     # hint: n_near[-1]''',
-         r'''last_frame = ...            # hint: n_near[-1]'''),
-        (r'''average    = n_near.mean()  # hint: n_near.mean()''',
-         r'''average    = ...            # hint: n_near.mean()'''),
-    ],
 }
 
 DAY6_MPI = DAY6 | {
