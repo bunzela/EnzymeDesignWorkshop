@@ -417,8 +417,6 @@ DAY6 = {
          r'''d_asp = ...                                                             # hint: the same as d_tyr, with o_asp'''),
     ],
     '# TODO: list the runs you want to compare': [
-        (r'''names = ["ksi_holo", "design_rosetta", "design_mpnn"]    # hint: the NAME of each run, for example "design_rosetta" and "design_mpnn"''',
-         r'''names = ...                                              # hint: the NAME of each run, for example "design_rosetta" and "design_mpnn"'''),
     ],
     '# TODO: compare the first and the second half of the run': [
         (r'''second_half = d_tyr[half:]  # hint: d_tyr[half:]''',
