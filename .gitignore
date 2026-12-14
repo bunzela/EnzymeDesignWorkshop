@@ -5,6 +5,8 @@
 !/TEMP_STUDENT_VERSION_DO_NOT_USE_YET/
 !/cloud_test/
 !/Presentations/
+!/leaderboard/
+/leaderboard/results/
 
 # Jupyter
 .ipynb_checkpoints/
