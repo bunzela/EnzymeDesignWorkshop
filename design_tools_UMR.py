@@ -23,7 +23,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-INPUT = Path("Input_Files")                         # parameter files and provided backbones
+INPUT = Path("Input_Files")                         # parameter files
 WORK  = Path("Day8_Campaign_initial_design")
 WORK.mkdir(exist_ok=True)
 DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
@@ -93,7 +93,7 @@ def _record(index, parent_index, tool, file, motif, structure=True, **fields):
 
 
 def _lookup(structure):
-    """The row a structure belongs to: (index, path, motif), with 0 and None if it is not in the table."""
+    """The row a structure belongs to: (index, path, motif), with -1 and None if it is not in the table."""
     if isinstance(structure, (int, np.integer)):
         row = DESIGNS[DESIGNS["index"] == structure]
         if row.empty:
@@ -103,7 +103,7 @@ def _lookup(structure):
     for _, row in DESIGNS.iloc[::-1].iterrows():
         if row["file"] and Path(row["file"]).resolve() == path.resolve():
             return int(row["index"]), path, [int(x) for x in row["motif"].split()]
-    return 0, path, None
+    return -1, path, None
 
 
 def _motif(path, motif, catalytic):
@@ -116,7 +116,7 @@ def _motif(path, motif, catalytic):
 
 
 def _tag(parent, path):
-    return f"{parent:04d}" if parent else path.stem
+    return f"{parent:04d}" if parent >= 0 else path.stem
 
 
 # ---------------------------------------------------------------- reading structures
@@ -154,24 +154,38 @@ def _geometry(file, motif):
 
 # ---------------------------------------------------------------- 1. backbones
 
-def load_backbones(output_folder, source=DAY7, fallback=INPUT / "Backbones"):
-    """Copy yesterday's backbones into output_folder as PDB files and add one row for each.
+def load_backbones(output_folder, source=DAY7):
+    """Copy wild-type KSI (design 0) and yesterday's backbones into output_folder and add one row for each.
 
-    The catalytic residues come out of the ``diffused_index_map`` in each score file.
-    Reading it twice adds nothing twice. Returns the new rows.
+    They come from the rfd3_out folder of Day 7, and nowhere else. The catalytic residues
+    come out of the ``diffused_index_map`` in each score file. Reading it twice adds nothing
+    twice. Returns the new rows.
     """
     import gzip, json
-    from Bio.PDB import MMCIFParser, PDBParser, PDBIO
+    from Bio.PDB import MMCIFParser, PDBIO
 
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    source, fallback = Path(source), Path(fallback)
+    source = Path(source)
 
-    cifs = sorted(source.rglob("*.cif.gz"))
-    if cifs:
-        print(f"loading the backbones you made yesterday, from {source}")
-    else:
-        cifs = sorted(fallback.rglob("*.cif.gz")) or sorted(fallback.glob("*.pdb"))
-        print(f"{source} is empty or missing, loading the instructors' backbones from {fallback}")
+    cifs = sorted(source.rglob("*.cif.gz")) if source.exists() else []
+    if not cifs:
+        raise FileNotFoundError(
+            f"No backbones found in {source}.\n"
+            f"Go back to Day 7, run RFdiffusion3 there (the cell that writes rfd3_out) "
+            f"and come back when it has finished.")
+
+    # the wild type first, as design 0, so everything can be compared with it
+    if not (DESIGNS["index"] == 0).any():
+        wt = INPUT / "Structures" / "ksi_holo_model_0.cif"          # Boltz-2 model of KSI with equilenin
+        pdb = out / "0000_ksi_wt.pdb"
+        structure = MMCIFParser(QUIET=True).get_structure("wt", str(wt))
+        for chain, letter in zip(structure[0], "ABCDEFGH"):
+            chain.id = letter
+        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
+        _record(0, -1, "wildtype", pdb, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
+        print(f"wild-type KSI added as design 0, from {wt}")
+
+    print(f"loading the backbones you made yesterday, from {source}")
 
     done = set(DESIGNS["settings"])
     new = []
@@ -180,31 +194,24 @@ def load_backbones(output_folder, source=DAY7, fallback=INPUT / "Backbones"):
         if mark in done:
             continue
         index = _next_index()
-        name = src.name.replace(".cif.gz", "").replace(".pdb", "")
+        name = src.name.replace(".cif.gz", "")
         pdb = out / f"{index:04d}_{name}.pdb"
-        fields = {}
 
-        if src.name.endswith(".cif.gz"):
-            with gzip.open(src, "rt") as handle:
-                structure = MMCIFParser(QUIET=True).get_structure("bb", handle)
-            for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are one letter
-                chain.id = letter
-            io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
+        with gzip.open(src, "rt") as handle:
+            structure = MMCIFParser(QUIET=True).get_structure("bb", handle)
+        for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are one letter
+            chain.id = letter
+        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
 
-            report = json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text())
-            motif = sorted(int("".join(c for c in str(p) if c.isdigit()))     # "A57" or 57, either way
-                           for p in report["diffused_index_map"].values())
-            m = report["metrics"]
-            fields = {"insertion_rmsd":    m.get("insertion_rmsd", np.nan),
-                      "n_chainbreaks":     m.get("n_chainbreaks", np.nan),
-                      "ligand_clashes":    m.get("n_clashing.ligand_clashes", np.nan),
-                      "non_loop_fraction": m.get("non_loop_fraction", np.nan)}
-        else:                                       # a bare PDB with no score file
-            shutil.copy(src, pdb)
-            res = [r for r in _parse(pdb).get_residues() if r.id[0] == " "]
-            motif = [r.id[1] for r in res if r.get_resname() != "GLY"]     # no map, so guess
-
-        _record(index, 0, "backbone", pdb, motif, settings=mark, **fields)
+        report = json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text())
+        motif = sorted(int("".join(c for c in str(p) if c.isdigit()))     # "A57" or 57, either way
+                       for p in report["diffused_index_map"].values())
+        m = report["metrics"]
+        _record(index, -1, "backbone", pdb, motif, settings=mark,
+                insertion_rmsd=m.get("insertion_rmsd", np.nan),
+                n_chainbreaks=m.get("n_chainbreaks", np.nan),
+                ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
+                non_loop_fraction=m.get("non_loop_fraction", np.nan))
         new.append(index)
 
     print(f"{len(new)} backbones added, {len(DESIGNS[DESIGNS.tool == 'backbone'])} in total")
