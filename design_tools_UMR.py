@@ -106,13 +106,23 @@ def _lookup(structure):
     return -1, path, None
 
 
-def _motif(path, motif, catalytic):
-    if catalytic is not None:
-        return list(catalytic)
+def _fixed(path, motif, fixed_residues):
+    """The residues a design tool holds fixed, and the motif to record for what it makes.
+
+    fixed_residues=None holds the motif of the parent. A list holds exactly those residues.
+    """
+    if fixed_residues is not None:
+        fixed = sorted(int(i) for i in fixed_residues)
+        return fixed, (motif if motif is not None else fixed)
     if motif is None:
         raise KeyError(f"{path.name} is not in DESIGNS, so its catalytic residues are not known. "
-                       f"Say which positions to hold with catalytic=[...]")
-    return motif
+                       f"Say which positions to hold with fixed_residues=[...]")
+    return list(motif), motif
+
+
+def _span(numbers):
+    """Residue numbers as a short text for the settings column."""
+    return " ".join(map(str, numbers))
 
 
 def _tag(parent, path):
@@ -244,19 +254,22 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
 
 # ---------------------------------------------------------------- 2. LigandMPNN
 
-def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, catalytic=None):
-    """Design sequences onto a backbone. One row per sequence; returns the most confident one's structure."""
+def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, fixed_residues=None):
+    """Design sequences onto a backbone. One row per sequence; returns the most confident one's structure.
+
+    fixed_residues   residue numbers to keep, as a list such as [16, 40, 103]. None keeps the motif.
+    """
     from workshop import run_mpnn
 
     parent, path, motif = _lookup(input_file)
-    catalytic = _motif(path, motif, catalytic)
+    fixed, motif = _fixed(path, motif, fixed_residues)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
     pdb = _as_pdb(path, out)                        # LigandMPNN reads PDB
     chain = max(_parse(pdb), key=len).id
     t0 = time.time()
     run_mpnn(pdb=pdb, output_folder=out, batch_size=n_sequences, temperature=temperature,
-             fixed_residues=" ".join(f"{chain}{i}" for i in catalytic))
+             fixed_residues=" ".join(f"{chain}{i}" for i in fixed) or None)    # [] holds nothing
     seconds = time.time() - t0
 
     designs = []
@@ -274,9 +287,9 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, ca
         if packed:
             file = out / f"{index:04d}_ligandmpnn_{_tag(parent, path)}.pdb"
             shutil.copy(packed[0], file)
-        _record(index, parent, "ligandmpnn", file, catalytic, structure=bool(file), sequence=seq,
+        _record(index, parent, "ligandmpnn", file, motif, structure=bool(file), sequence=seq,
                 mpnn_confidence=round(conf, 4), time_s=round(seconds / len(designs), 1),
-                settings=f"n_sequences={n_sequences}, temperature={temperature}")
+                settings=f"n_sequences={n_sequences}, temperature={temperature}, fixed={_span(fixed)}")
         if file and conf > best_conf:
             best, best_conf = file, conf
 
@@ -309,8 +322,11 @@ def _energies(pose, scorefxn):
     return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
 
 
-def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
-    """Design a sequence with Rosetta FastDesign. Returns the designed structure."""
+def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
+    """Design a sequence with Rosetta FastDesign. Returns the designed structure.
+
+    fixed_residues   residue numbers to keep, as a list such as [16, 40, 103]. None keeps the motif.
+    """
     pyrosetta, scorefxn, movemap = _rosetta()
     from pyrosetta.rosetta.core.select.residue_selector import ResidueIndexSelector, OrResidueSelector
     from pyrosetta.rosetta.core.pack.task import TaskFactory
@@ -319,13 +335,14 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
     from pyrosetta.rosetta.protocols.denovo_design.movers import FastDesign
 
     parent, path, motif = _lookup(input_file)
-    catalytic = _motif(path, motif, catalytic)
+    fixed_list, motif = _fixed(path, motif, fixed_residues)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, out)))     # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
-    fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, catalytic))),
-                              ResidueIndexSelector(str(LIG)))
+    fixed = ResidueIndexSelector(str(LIG))          # the ligand always stays
+    if fixed_list:
+        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, fixed_list))), fixed)
     tf = TaskFactory()
     tf.push_back(IncludeCurrent())
     tf.push_back(OperateOnResidueSubset(PreventRepackingRLT(), fixed))
@@ -344,14 +361,14 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
     pose.dump_pdb(str(designed))
     total, binding = _energies(pose, scorefxn)
 
-    _record(index, parent, "fastdesign", designed, catalytic, time_s=round(seconds, 1),
-            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
+    _record(index, parent, "fastdesign", designed, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}, fixed={_span(fixed_list)}")
     print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, "
           f"finished in {seconds:.0f} s, written to {designed}")
     return designed
 
 
-def run_score(input_file, catalytic=None):
+def run_score(input_file):
     """Score a structure with Rosetta, as on Day 3. Adds a row, writes no new structure."""
     pyrosetta, scorefxn, _ = _rosetta()
 
@@ -360,7 +377,7 @@ def run_score(input_file, catalytic=None):
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
-    _record(index, parent, "score", path, catalytic or motif,
+    _record(index, parent, "score", path, motif,
             total_score=round(total, 1), binding=round(binding, 1))
     print(f"design {index} (scoring of {path.name}): total {total:.1f} REU, binding {binding:.1f} REU")
     return total, binding
