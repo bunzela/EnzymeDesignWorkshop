@@ -427,6 +427,26 @@ DAY6 = {
 
 
 
+DAY7 = {
+    '# TODO: how long may the new protein be? KSI itself is 131 residues.': [
+        (r'''LENGTH = "120-150"      # hint: "120-150" gives RFdiffusion3 room without inviting a huge protein''',
+         r'''LENGTH = ...            # hint: "120-150" gives RFdiffusion3 room without inviting a huge protein'''),
+    ],
+    '# TODO: keep only the backbones that reproduced the theozyme and have a clean chain': [
+        (r'''keep = [r for r in rows if r["insertion"] < 0.5 and r["breaks"] == 0]  # hint: filter on insertion and breaks''',
+         r'''keep = [r for r in rows if ...]  # hint: filter on insertion and breaks'''),
+    ],
+    '# TODO: which backbone deserves the sequence? keep[0] is the first that survived, not the best one': [
+        (r'''CHOSEN = min(keep, key=lambda r: r["insertion"])     # hint: min(keep, key=lambda r: r["insertion"])''',
+         r'''CHOSEN = ...                                         # hint: min(keep, key=lambda r: r["insertion"])'''),
+    ],
+    '# TODO: how many backbones do you carry through?': [
+        (r'''N_CHECK = 3             # hint: 3 gives you a spread without eating the morning''',
+         r'''N_CHECK = ...           # hint: 3 gives you a spread without eating the morning'''),
+    ],
+}
+
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
@@ -440,6 +460,8 @@ BUILDS = [
     ("Day5_Deep_learning_sequence_design_UMR_solutions.ipynb",   "Day5_Deep_learning_sequence_design_UMR.ipynb",   DAY5),
     ("Day6_Enzyme_dynamics_MPI_solutions.ipynb",                 "Day6_Enzyme_dynamics_MPI.ipynb",                 DAY6),
     ("Day6_Enzyme_dynamics_UMR_solutions.ipynb",                 "Day6_Enzyme_dynamics_UMR.ipynb",                 DAY6),
+    ("Day7_De_novo_backbone_design_MPI_solutions.ipynb",         "Day7_De_novo_backbone_design_MPI.ipynb",         DAY7),
+    ("Day7_De_novo_backbone_design_UMR_solutions.ipynb",         "Day7_De_novo_backbone_design_UMR.ipynb",         DAY7),
 ]
 
 

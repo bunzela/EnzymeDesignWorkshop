@@ -204,75 +204,81 @@ print("system built:", system.getNumParticles(), "particles")"""),
 # --------------------------------------------------------------------------
 
 DAY7 = [
-    ("# Boltz-2 writes mmCIF and RFdiffusion3 wants a PDB", "edit", [
-        ("import subprocess, time, os, json, gzip, shutil, warnings\n",
-         "import subprocess, time, os, json, gzip, shutil, warnings\nfrom workshop import run_boltz, run_mpnn, run_rfd3\n"),
+    ("# Boltz-2 writes mmCIF, RFdiffusion3 reads PDB", "edit", [
+        ("import subprocess, sys, time, os, json, gzip, shutil, warnings\n",
+         "import time, os, json, gzip, shutil, warnings\nfrom workshop import run_boltz, run_mpnn, run_rfd3\n"),
         ("""
-# Where the tools live on the cluster. An instructor confirms these.
-RFD3_ENV = "RFD3_env"                       # conda environment holding the rfd3 command
-MPNN_ENV = "ligandmpnn"
-MPNN_DIR = Path("/opt/LigandMPNN")
 
-print("start structure:", START_PDB, "  exists:", START_PDB.exists())""",
-         """
-print("start structure:", START_PDB, "  exists:", START_PDB.exists())"""),
+# Where the tools live on the cluster. An instructor confirms these.
+RFD3_ENV    = "rfd3"                               # conda environment holding the rfd3 command
+MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")    # the folder holding run.py, as on Day 5
+MPNN_PARAMS = MPNN_DIR / "model_params"            # the trained weights""",
+         ""),
     ]),
-    ("The three settings at the bottom say where RFdiffusion3", "whole", "Run this as is."),
-    # generate the backbones
-    ("OUT_DIR = WORK / \"rfd3_out\"", "edit", [
+    ("The three settings at the bottom say where RFdiffusion3", "whole", "Run the next cell as is."),
+    # section 3, generate the backbones
+    ('OUT_DIR = WORK / "rfd3_out"', "edit", [
         ("""cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {RFD3_ENV} --no-capture-output "
        f"rfd3 design out_dir={OUT_DIR} inputs={spec_file} "
        f"diffusion_batch_size={N_DESIGNS} n_batches=1 "
        f"skip_existing=False prevalidate_inputs=True")
 
 t0  = time.time()
-res = subprocess.run(cmd.split(), capture_output=True, text=True)
+run = subprocess.run(cmd.split(), capture_output=True, text=True)
 print(f"finished in {time.time()-t0:.0f} s")
-if res.returncode != 0:
-    print(res.stderr[-3000:])""",
-         """run_rfd3(spec=spec_file, output_folder=OUT_DIR, n_designs=N_DESIGNS)"""),
+
+if run.returncode != 0:                            # the run failed, so show why
+    print(run.stderr[-2000:])
+
+print(len""",
+         """run_rfd3(spec=spec_file, output_folder=OUT_DIR, n_designs=N_DESIGNS)
+
+print(len"""),
     ]),
-    ("One command. The settings are passed as `key=value` pairs", "whole",
-     "`run_rfd3` starts RFdiffusion3. It takes the specification you just wrote as input, "
-     "generates `n_designs` backbones in one batch, and writes the output to the output folder.\n\n"
-     "It is quick, a minute or two for a batch of eight on a GPU, which is worth pausing on. "
-     "Inventing eight folds from scratch takes less time than yesterday's thirty sequences took to fold back up. "
-     "Generation is cheap; finding out whether the thing is any good is what costs."),
-    # put a sequence on the chosen backbone
-    ("CHOSEN = keep[0]", "edit", [
-        ("""out = WORK / "mpnn_out"
-cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {MPNN_ENV} --no-capture-output "
-       f"python {MPNN_DIR / 'run.py'} --model_type ligand_mpnn "
-       f"--pdb_path {cif} --out_folder {out} "
-       f"--batch_size 8 --number_of_batches 1 --temperature 0.1 --seed 37 "
-       f"--pack_side_chains 1 --number_of_packs_per_design 1").split()
-cmd += ["--fixed_residues", " ".join(f"A{i}" for i in motif_new)]
+    ("RFdiffusion3 takes its settings as `key=value` pairs", "whole",
+     "`run_rfd3` starts RFdiffusion3 on a cloud GPU. It takes the specification you just wrote and "
+     "generates `n_designs` backbones in one batch."),
+    # section 5, put a sequence on the chosen backbone
+    ('MPNN_OUT = WORK / "mpnn_out"', "edit", [
+        ("""
+
+# both checkpoints are named in full, for the reason given on Day 5
+cmd = [sys.executable, str(MPNN_DIR / "run.py"), "--model_type", "ligand_mpnn",
+       "--checkpoint_ligand_mpnn", str(MPNN_PARAMS / "ligandmpnn_v_32_010_25.pt"),
+       "--checkpoint_path_sc",     str(MPNN_PARAMS / "ligandmpnn_sc_v_32_002_16.pt"),
+       "--pdb_path", str(BACKBONE), "--out_folder", str(MPNN_OUT),
+       "--batch_size", "8", "--number_of_batches", "1",
+       "--temperature", "0.1", "--seed", "37",
+       "--pack_side_chains", "1", "--number_of_packs_per_design", "1",
+       "--fixed_residues", " ".join(motif)]
 
 t0  = time.time()
-res = subprocess.run(cmd, capture_output=True, text=True)
+run = subprocess.run(cmd, capture_output=True, text=True)
 print(f"finished in {time.time()-t0:.0f} s")
-if res.returncode != 0:
-    print(res.stderr[-2000:])""",
-         """out = WORK / "mpnn_out"
-run_mpnn(pdb=cif, output_folder=out,
+
+if run.returncode != 0:
+    print(run.stderr[-2000:])""",
+         """
+
+run_mpnn(pdb=BACKBONE, output_folder=MPNN_OUT,
          batch_size=8, temperature=0.1,
-         fixed_residues=" ".join(f"A{i}" for i in motif_new))"""),
+         fixed_residues=" ".join(motif))"""),
     ]),
-    # fold the sequence back up
-    ("name = f\"selfconsist_{CHOSEN['name']}\"", "edit", [
+    # section 5, fold the sequence back up
+    ("""name = f"selfconsist_{CHOSEN['name']}\"""", "edit", [
         ("""out_dir = WORK / f"out_{name}"
 out_dir.mkdir(exist_ok=True, parents=True)
 cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n boltz --no-capture-output "
-       f"boltz predict {yaml} --use_msa_server --out_dir {out_dir} --diffusion_samples 1")
+       f"boltz predict {yaml} --out_dir {out_dir} --use_msa_server --diffusion_samples 1 --no_kernels")
 
 t0 = time.time()
-subprocess.run(cmd.split(), capture_output=True, text=True)
+subprocess.run(cmd.split())
 print(f"finished in {time.time()-t0:.0f} s")""",
          """out_dir = WORK / f"out_{name}"
 
 run_boltz(yaml=yaml, output_folder=out_dir)"""),
     ]),
-    # extra task: a different length range
+    # E.1, a different length range
     ("# Same theozyme, a different length range.", "edit", [
         ("""alt_out = WORK / "rfd3_out_alt"
 cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {RFD3_ENV} --no-capture-output "
@@ -281,6 +287,29 @@ cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {RFD3_ENV} --no-capture-o
 subprocess.run(cmd.split(), capture_output=True, text=True)""",
          """alt_out = WORK / "rfd3_out_alt"
 run_rfd3(spec=alt_file, output_folder=alt_out, n_designs=N_DESIGNS)"""),
+    ]),
+    # E.3, the same loop over several backbones
+    ("# TODO: how many backbones do you carry through?", "edit", [
+        ("""    out = WORK / f"mpnn_{tag}"
+    subprocess.run([sys.executable, str(MPNN_DIR / "run.py"), "--model_type", "ligand_mpnn",
+                    "--checkpoint_ligand_mpnn", str(MPNN_PARAMS / "ligandmpnn_v_32_010_25.pt"),
+                    "--checkpoint_path_sc",     str(MPNN_PARAMS / "ligandmpnn_sc_v_32_002_16.pt"),
+                    "--pdb_path", str(backbone), "--out_folder", str(out),
+                    "--batch_size", "8", "--number_of_batches", "1",
+                    "--temperature", "0.1", "--seed", "37",
+                    "--pack_side_chains", "1", "--number_of_packs_per_design", "1",
+                    "--fixed_residues", " ".join(motif)], capture_output=True, text=True)""",
+         """    out = WORK / f"mpnn_{tag}"
+    run_mpnn(pdb=backbone, output_folder=out,
+             batch_size=8, temperature=0.1,
+             fixed_residues=" ".join(motif))"""),
+        ("""    out_dir = WORK / f"out_{name}"
+    out_dir.mkdir(exist_ok=True, parents=True)
+    subprocess.run((f"{os.environ.get('CONDA_EXE', 'conda')} run -n boltz --no-capture-output "
+                    f"boltz predict {yaml} --out_dir {out_dir} --use_msa_server "
+                    f"--diffusion_samples 1 --no_kernels").split(), capture_output=True)""",
+         """    out_dir = WORK / f"out_{name}"
+    run_boltz(yaml=yaml, output_folder=out_dir)"""),
     ]),
 ]
 
