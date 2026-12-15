@@ -5,8 +5,8 @@ Every tool is called the same way:
     run_something(input_file, output_folder)
 
 ``input_file`` is the structure to work on, ``output_folder`` a new folder to
-write into. Every tool returns a dict of what it measured, with the file it
-made under ``"file"``, which the notebook puts into its own log.
+write into. Every tool prints what it measured and returns the file it made,
+so the output of one tool is the input of the next.
 
 Nothing is imported or started until you call a tool, so importing this module
 is cheap and the tools cannot interfere with each other.
@@ -23,7 +23,7 @@ def motif_of(input_file):
     """The catalytic positions of a structure, inherited from whatever it was made from."""
     name = Path(input_file).name
     if name not in MOTIF:
-        raise KeyError(f"no motif known for {name}. Run show_backbones() first, "
+        raise KeyError(f"no motif known for {name}. Run section 1 first, "
                        f"or say which positions to hold with catalytic=[...]")
     return MOTIF[name]
 
@@ -101,8 +101,7 @@ def run_rfdiffusion3(input_file, output_folder, length="120-160", n_backbones=8)
     MOTIF[backbone.name] = motif
 
     print(f"\nkept {backbone.name}, insertion {rmsd:.2f}, motif at {motif}")
-    return {"source": Path(input_file).name, "method": f"RFdiffusion3 length {length}",
-            "insertion_rmsd": round(rmsd, 2), "file": backbone}
+    return backbone
 
 
 def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, catalytic=None):
@@ -155,10 +154,9 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, ca
     if structure:
         MOTIF[structure.name] = catalytic       # same numbering, so the motif carries over
 
-    print(f"{len(designs)} sequences, best confidence {conf:.3f}")
+    print(f"{len(designs)} sequences, best confidence {conf:.3f}, {len(seq)} residues")
     print(f"packed structure {structure}")
-    return {"source": Path(input_file).name, "method": f"LigandMPNN T={temperature}",
-            "sequence": seq, "mpnn_confidence": round(conf, 4), "file": structure}
+    return structure
 
 
 def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
@@ -208,9 +206,7 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
     MOTIF[designed.name] = catalytic            # same numbering, so the motif carries over
 
     print(f"score {scorefxn(pose):.1f} REU, binding {binding:.1f} REU, written to {designed}")
-    return {"source": Path(input_file).name, "method": f"Rosetta FastDesign x{cycles}",
-            "sequence": pose.sequence()[:LIG-1], "rosetta_score": round(scorefxn(pose), 1),
-            "binding_energy": round(binding, 1), "file": designed}
+    return designed
 
 
 def run_fastrelax(input_file, output_folder, cycles=1):
@@ -252,9 +248,7 @@ def run_fastrelax(input_file, output_folder, cycles=1):
     print(f"  total   {before_total:9.1f} -> {after_total:9.1f} REU")
     print(f"  binding {before_binding:9.1f} -> {after_binding:9.1f} REU")
     print(f"  written to {relaxed}")
-    return {"source": Path(input_file).name, "method": f"Rosetta FastRelax x{cycles}",
-            "rosetta_score": round(after_total, 1), "binding_energy": round(after_binding, 1),
-            "file": relaxed}
+    return relaxed
 
 
 def run_boltz2(input_file, output_folder, diffusion_samples=1):
@@ -297,10 +291,7 @@ sequences:
     conf = json.loads((prediction / f"confidence_{name}_model_0.json").read_text())
 
     print(f"pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   pTM {conf['ptm']:.3f}")
-    return {"plddt": round(conf["complex_plddt"], 3),
-            "iptm":  round(conf["iptm"], 3),
-            "ptm":   round(conf["ptm"], 3),
-            "file":  prediction / f"{name}_model_0.cif"}
+    return prediction / f"{name}_model_0.cif"
 
 
 def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=100, save_ps=10):
@@ -387,4 +378,4 @@ def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=1
     frames.atom_slice(frames.topology.select("protein or resname EQU")).save_pdb(str(trajectory))
 
     print(f"trajectory in {trajectory}")
-    return {"simulated": f"OpenMM {prod_ns} ns", "file": trajectory}
+    return trajectory
