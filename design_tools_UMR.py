@@ -194,13 +194,23 @@ def _distances(model, motif):
         out["d_tyr_O1"] = float(min(tyr))
 
     # both aspartates, nearest to O1 first
-    asp = sorted((min(a - o1 for a in r if a.get_name() in ("OD1", "OD2")), r)
-                 for r in res if r.get_resname() in ("ASP", "ASH")
-                 and any(a.get_name() in ("OD1", "OD2") for a in r))
-    if asp:
-        out["d_asp_O1"] = float(asp[0][0])
-    if len(asp) > 1 and carbons:                    # the far one is the base
-        base = [a for a in asp[-1][1] if a.get_name() in ("OD1", "OD2")]
+    # an aspartate can rotate, so each one counts by whichever of OD1 and OD2 is nearer
+    asp = sorted(((min(a - o1 for a in r if a.get_name() in ("OD1", "OD2")), r)
+                  for r in res if r.get_resname() in ("ASP", "ASH")
+                  and any(a.get_name() in ("OD1", "OD2") for a in r)),
+                 key=lambda pair: pair[0])
+    if not asp:
+        return out
+
+    # the protonated aspartate is the oxyanion hole donor and says so by its name. A structure
+    # without protons, such as a Boltz-2 prediction, has no ASH, so there the nearer one is taken.
+    ash = [pair for pair in asp if pair[1].get_resname() == "ASH"]
+    donor = ash[0] if len(ash) == 1 else asp[0]
+    out["d_asp_O1"] = float(donor[0])
+
+    rest = [pair for pair in asp if pair[1] is not donor[1]]
+    if rest and carbons:                            # the other aspartate is the base
+        base = [a for a in rest[-1][1] if a.get_name() in ("OD1", "OD2")]
         out["d_base_C"] = float(min(a - c for a in base for c in carbons))
     return out
 
