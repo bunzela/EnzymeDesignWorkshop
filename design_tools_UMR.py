@@ -37,7 +37,7 @@ DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yest
 DESIGNS_FILE = WORK / "designs.csv"
 
 METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettarelax",
-           "rosettaminimize", "boltz2")
+           "rosettaminimize", "boltz2", "md")
 BANNER  = 122       # every banner is this wide, so the output lines up
 
 # ---------------------------------------------------------------- the table
@@ -196,43 +196,47 @@ def _models(file):
     return list(parser.get_structure("s", str(file)))
 
 
-def _distances(model, motif):
-    """The three catalytic distances in one structure, in Angstrom.
+def _catalytic(model, motif):
+    """The ligand and the motif residues: equilenin, the tyrosine, the oxyanion hole aspartate
+    and the base aspartate. Any of the three residues can come back as None.
 
-    The motif is one tyrosine and two aspartates, whatever they are numbered here. The
-    aspartate nearer O1 of equilenin is the second oxyanion hole donor, so its distance goes
-    to O1; the other one is the catalytic base, and its distance goes to the nearest carbon
-    of the ligand.
+    An aspartate can rotate, so each one counts by whichever of OD1 and OD2 is nearer O1. The
+    protonated aspartate is the oxyanion hole donor and says so by its name; a structure without
+    protons, such as a Boltz-2 prediction, has no ASH, so there the nearer one is taken.
     """
-    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan, "d_base_C": np.nan}
     equ = next(r for r in model.get_residues() if r.get_resname() == "EQU")
     o1 = equ["O1"]
-    carbons = [a for a in equ if (a.element or a.get_name()[0]).upper() == "C"]
     res = [r for r in max(model, key=len) if r.id[0] == " " and r.id[1] in (motif or [])]
 
-    tyr = [r["OH"] - o1 for r in res if r.get_resname() == "TYR" and "OH" in r]
-    if tyr:
-        out["d_tyr_O1"] = float(min(tyr))
-
-    # both aspartates, nearest to O1 first
-    # an aspartate can rotate, so each one counts by whichever of OD1 and OD2 is nearer
+    tyr = next((r for r in res if r.get_resname() == "TYR" and "OH" in r), None)
     asp = sorted(((min(a - o1 for a in r if a.get_name() in ("OD1", "OD2")), r)
                   for r in res if r.get_resname() in ("ASP", "ASH")
                   and any(a.get_name() in ("OD1", "OD2") for a in r)),
                  key=lambda pair: pair[0])
-    if not asp:
-        return out
-
-    # the protonated aspartate is the oxyanion hole donor and says so by its name. A structure
-    # without protons, such as a Boltz-2 prediction, has no ASH, so there the nearer one is taken.
     ash = [pair for pair in asp if pair[1].get_resname() == "ASH"]
-    donor = ash[0] if len(ash) == 1 else asp[0]
-    out["d_asp_O1"] = float(donor[0])
+    donor = (ash[0] if len(ash) == 1 else asp[0])[1] if asp else None
+    base = next((pair[1] for pair in reversed(asp) if pair[1] is not donor), None)
+    return equ, tyr, donor, base
 
-    rest = [pair for pair in asp if pair[1] is not donor[1]]
-    if rest and carbons:                            # the other aspartate is the base
-        base = [a for a in rest[-1][1] if a.get_name() in ("OD1", "OD2")]
-        out["d_base_C"] = float(min(a - c for a in base for c in carbons))
+
+def _distances(model, motif):
+    """The three catalytic distances in one structure, in Angstrom.
+
+    The two oxyanion hole donors go to O1 of equilenin, the base goes to the nearest carbon
+    of the ligand.
+    """
+    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan, "d_base_C": np.nan}
+    equ, tyr, donor, base = _catalytic(model, motif)
+    o1 = equ["O1"]
+    carbons = [a for a in equ if (a.element or a.get_name()[0]).upper() == "C"]
+
+    if tyr:
+        out["d_tyr_O1"] = float(tyr["OH"] - o1)
+    if donor:
+        out["d_asp_O1"] = float(min(a - o1 for a in donor if a.get_name() in ("OD1", "OD2")))
+    if base and carbons:
+        out["d_base_C"] = float(min(a - c for a in base if a.get_name() in ("OD1", "OD2")
+                                    for c in carbons))
     return out
 
 
@@ -439,18 +443,34 @@ def _pose_numbers(pose, residues):
     return numbers
 
 
+def _pdb_numbers(pose, poses):
+    """Rosetta pose numbers back to the PDB residue numbers a student sees."""
+    info = pose.pdb_info()
+    return [int(info.number(i)) if info else int(i) for i in poses]
+
+
 def _energies(pose, scorefxn):
     total = scorefxn(pose)
     return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
 
 
-def run_rosettadesign(file, motif, folder, cycles=1):
-    """Design a sequence with Rosetta FastDesign, holding the motif. Returns DESIGNS."""
+def run_rosettadesign(file, motif, folder, shell=8.0):
+    """Design the pocket around equilenin with Rosetta FastDesign. Returns DESIGNS.
+
+    Only the residues within `shell` Angstrom of the ligand are designed, as on Day 4. The
+    motif and the ligand are held as they are, and the rest of the protein may repack but
+    cannot change its sequence. That is what keeps a run to minutes: opening every position
+    in the protein is many times slower and rarely better. shell=None designs the lot.
+
+    The positions it designed go into the `settings` column.
+    """
     pyrosetta, scorefxn, movemap = _rosetta()
-    from pyrosetta.rosetta.core.select.residue_selector import ResidueIndexSelector, OrResidueSelector
+    from pyrosetta.rosetta.core.select.residue_selector import (
+        ResidueIndexSelector, NeighborhoodResidueSelector,
+        NotResidueSelector, AndResidueSelector, OrResidueSelector)
     from pyrosetta.rosetta.core.pack.task import TaskFactory
     from pyrosetta.rosetta.core.pack.task.operation import (
-        OperateOnResidueSubset, PreventRepackingRLT, IncludeCurrent)
+        OperateOnResidueSubset, RestrictToRepackingRLT, PreventRepackingRLT, IncludeCurrent)
     from pyrosetta.rosetta.protocols.denovo_design.movers import FastDesign
 
     path = _structure(file)
@@ -461,16 +481,26 @@ def run_rosettadesign(file, motif, folder, cycles=1):
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
-    fixed = ResidueIndexSelector(str(LIG))          # the ligand always stays
+    ligand = ResidueIndexSelector(str(LIG))
+    fixed  = ligand                                 # the ligand always stays
     if motif:
         held = _pose_numbers(pose, motif)
-        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, held))), fixed)
-    tf = TaskFactory()
-    tf.push_back(IncludeCurrent())
-    tf.push_back(OperateOnResidueSubset(PreventRepackingRLT(), fixed))
-    # everything that is not the motif or the ligand is open to design
+        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, held))), ligand)
 
-    fd = FastDesign(scorefxn, cycles)
+    if shell is None:                               # the whole protein is open to design
+        pocket = NotResidueSelector(fixed)
+    else:
+        pocket = AndResidueSelector(NeighborhoodResidueSelector(ligand, shell, False),
+                                    NotResidueSelector(fixed))
+    designed = _pdb_numbers(pose, [i for i, on in enumerate(pocket.apply(pose), 1) if on])
+
+    tf = TaskFactory()
+    tf.push_back(IncludeCurrent())                                          # keep the current side chains
+    tf.push_back(OperateOnResidueSubset(PreventRepackingRLT(), fixed))      # motif and ligand frozen
+    tf.push_back(OperateOnResidueSubset(RestrictToRepackingRLT(),           # the rest repacks only
+                                        NotResidueSelector(OrResidueSelector(pocket, fixed))))
+
+    fd = FastDesign(scorefxn, 1)                    # one cycle is enough for a session
     fd.set_task_factory(tf)
     fd.set_movemap(movemap)
 
@@ -479,25 +509,26 @@ def run_rosettadesign(file, motif, folder, cycles=1):
     seconds = time.time() - t0
 
     index = _next_index()
-    designed = _file(out, index, path, "rosettadesign", ".pdb")
-    pose.dump_pdb(str(designed))
+    new = _file(out, index, path, "rosettadesign", ".pdb")
+    pose.dump_pdb(str(new))
     total, binding = _energies(pose, scorefxn)
 
-    _record(index, parent, "rosettadesign", designed, motif, time_s=round(seconds, 1),
-            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
-    print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, in {seconds:.0f} s")
-    print(f"written to {_short(designed)}")
+    _record(index, parent, "rosettadesign", new, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1),
+            settings=f"shell={shell}, designed={_span(designed)}")
+    print(f"design {index}: {len(designed)} positions designed, score {total:.1f} REU, "
+          f"binding {binding:.1f} REU, in {seconds:.0f} s")
+    print(f"written to {_short(new)}")
     return DESIGNS
 
 
-def run_rosettarelax(file, motif, cycles=1):
+def run_rosettarelax(file, motif):
     """Settle a structure into the Rosetta force field with FastRelax, as on Day 3. Returns DESIGNS.
 
-    Rosetta has never seen a Boltz-2 prediction, so scoring one as it comes mostly measures that.
-    One relax cycle settles it first. cycles=0 scores the structure exactly as it is, and more
-    cycles are slower and usually better. The sequence does not change either way.
+    Rosetta has never seen a Boltz-2 prediction, so scoring one as it comes mostly measures
+    that. Relaxing settles it first. The sequence does not change.
 
-    The scored structure is written beside the one it came from.
+    The relaxed structure is written beside the one it came from.
     """
     pyrosetta, scorefxn, movemap = _rosetta()
     from pyrosetta.rosetta.protocols.relax import FastRelax
@@ -511,10 +542,9 @@ def run_rosettarelax(file, motif, cycles=1):
     was_total, was_binding = _energies(pose, scorefxn)
 
     t0 = time.time()
-    if cycles:
-        relax = FastRelax(scorefxn, cycles)
-        relax.set_movemap(movemap)
-        relax.apply(pose)
+    relax = FastRelax(scorefxn, 1)
+    relax.set_movemap(movemap)
+    relax.apply(pose)
     seconds = time.time() - t0
     total, binding = _energies(pose, scorefxn)
 
@@ -523,7 +553,7 @@ def run_rosettarelax(file, motif, cycles=1):
     pose.dump_pdb(str(scored))
 
     _record(index, parent, "rosettarelax", scored, motif, time_s=round(seconds, 1),
-            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
+            total_score=round(total, 1), binding=round(binding, 1))
     print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
           f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
     print(f"written to {_short(scored)}")
@@ -618,4 +648,89 @@ sequences:
     print(f"design {index}: pLDDT {conf['complex_plddt']:.3f}, ipTM {conf['iptm']:.3f}, "
           f"pTM {conf['ptm']:.3f}, C-alpha RMSD to the design {rmsd} A, in {seconds:.0f} s")
     print(f"written to {_short(model)}")
+    return DESIGNS
+
+
+# ---------------------------------------------------------------- 5. OpenMM
+
+def run_md(file, motif, folder, prod_ns=1.0, heat_ps=100, save_ps=10):
+    """Simulate a design in water on a cloud GPU, as on Day 6. Returns DESIGNS.
+
+    One nanosecond is a fifth of the wild-type run you did on Day 6, which is enough to see
+    whether the active site holds together and short enough to run during the session. The
+    long runs are the ones we do overnight, so hand those designs over rather than starting
+    them here.
+
+    The distances recorded for the trajectory are averaged over its second half, because the
+    first half is still settling in.
+    """
+    import openmm
+    import openmm.app as app
+    from openmm import unit
+    import mdtraj as mdt
+    from Bio.PDB import PDBIO
+    from Bio.PDB.Atom import Atom
+    from workshop import run_min_md
+
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
+    _banner(f"OpenMM based on design {_short(path)}")
+
+    # the force field, as on Day 6
+    PARAMS = INPUT / "Parameters"
+    app.Topology.loadBondDefinitions(str(PARAMS / "EQU_residue.xml"))       # equilenin's bonds
+    app.Modeller.loadHydrogenDefinitions(str(PARAMS / "EQU_residue.xml"))   # and where its hydrogens go
+    forcefield = app.ForceField("amber14-all.xml", "amber14/tip3p.xml", str(PARAMS / "EQU.xml"))
+
+    model = _models(path)[0]
+    chain = max(model, key=len)
+    last = [r for r in chain if r.id[0] == " "][-1]
+    if not last.has_id("OXT"):              # Boltz-2 leaves OXT off and AMBER wants it
+        C, O, CA = last["C"].coord, last["O"].coord, last["CA"].coord
+        direction = (C - CA) / np.linalg.norm(C - CA) + (C - O) / np.linalg.norm(C - O)
+        last.add(Atom("OXT", C + 1.25 * direction / np.linalg.norm(direction),
+                      0.0, 1.0, " ", " OXT", 0, "O"))
+
+    io = PDBIO(); io.set_structure(model); io.save(str(out / "start.pdb"))
+
+    pdb = app.PDBFile(str(out / "start.pdb"))
+    modeller = app.Modeller(pdb.topology, pdb.positions)
+
+    # addHydrogens decides protonation from the pH and ignores the residue name, so the
+    # oxyanion hole aspartate is given its proton explicitly, as on Day 6
+    _, _, donor, _ = _catalytic(model, motif)
+    variants = [None] * modeller.topology.getNumResidues()
+    if donor is not None:
+        order = [r for ch in model for r in ch]
+        variants[order.index(donor)] = "ASH"
+    modeller.addHydrogens(forcefield, pH=7.0, variants=variants)
+    modeller.addSolvent(forcefield, model="tip3p", padding=1.0 * unit.nanometer,
+                        ionicStrength=0.15 * unit.molar)
+
+    system = forcefield.createSystem(modeller.topology, nonbondedMethod=app.PME,
+                                     nonbondedCutoff=1.0 * unit.nanometer,
+                                     constraints=app.HBonds, hydrogenMass=1.5 * unit.amu)
+    system.addForce(openmm.MonteCarloBarostat(1 * unit.bar, 300 * unit.kelvin))
+    integrator = openmm.LangevinMiddleIntegrator(300 * unit.kelvin, 1 / unit.picosecond,
+                                                 0.004 * unit.picoseconds)
+
+    t0 = time.time()
+    run_min_md(system, integrator, modeller.topology, modeller.positions, output_folder=out,
+               heat_ps=heat_ps, prod_ns=prod_ns, save_ps=save_ps)
+    seconds = time.time() - t0
+
+    # one water-free file holding every frame, which PyMOL opens directly
+    index = _next_index()
+    trajectory = _file(out, index, path, "md", ".pdb")
+    frames = mdt.load(str(out / "trajectory.dcd"), top=str(out / "system.pdb"))
+    frames.atom_slice(frames.topology.select("protein or resname EQU")).save_pdb(str(trajectory))
+
+    _record(index, parent, "md", trajectory, motif, time_s=round(seconds, 1),
+            settings=f"prod_ns={prod_ns}, heat_ps={heat_ps}, save_ps={save_ps}")
+    row = DESIGNS.loc[index]
+    print(f"design {index}: {frames.n_frames} frames over {prod_ns} ns, in {seconds / 60:.0f} min, "
+          f"oxyanion hole {row['d_tyr_O1']} and {row['d_asp_O1']} A, base {row['d_base_C']} A")
+    print(f"written to {_short(trajectory)}")
     return DESIGNS
