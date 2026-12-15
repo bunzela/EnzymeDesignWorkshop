@@ -41,7 +41,9 @@ WORK.mkdir(exist_ok=True)
 DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
 DESIGNS_FILE = WORK / "designs.csv"
 
-METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettascore", "boltz2")
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettarelax",
+           "rosettaminimize", "boltz2")
+BANNER  = 122       # every banner is this wide, so the output lines up
 
 # ---------------------------------------------------------------- the table
 
@@ -136,12 +138,31 @@ def _parent(path):
 
 
 def _folder(name):
-    """A new folder for the results, inside Day8_Campaign_initial_design."""
+    """A new folder for the results, inside Day8_Campaign_initial_design.
+
+    It has to be new: a folder that exists already holds a run you have done, and nothing
+    here is allowed to write over it.
+    """
     out = Path(name)
     if not out.is_absolute() and out.parts[:1] != WORK.parts[:1]:
         out = WORK / out
-    out.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        raise FileExistsError(f"{out} exists already, so this step was not run. "
+                              f"Give a new folder name, or delete that folder yourself.")
+    out.mkdir(parents=True)
     return out
+
+
+def _short(path):
+    """The last folder and the file name, which is all you need to tell designs apart."""
+    path = Path(path)
+    return f"{path.parent.name}/{path.name}" if path.parent.name else path.name
+
+
+def _banner(what):
+    """Say which tool is starting and what it was given, in a line you cannot miss."""
+    line = f"=== Running {what} "
+    print("=" * BANNER, line.ljust(BANNER, "="), "=" * BANNER, sep="\n")
 
 
 def _name(path):
@@ -279,6 +300,7 @@ def load_backbones(folder="backbones", source=DAY7, max_insertion=0.5, max_break
 
     out = _folder(folder)
     source = Path(source)
+    _banner(f"load_backbones from {_short(source)}")
 
     cifs = sorted(source.rglob("*.cif.gz")) if source.exists() else []
     if not cifs:
@@ -292,15 +314,15 @@ def load_backbones(folder="backbones", source=DAY7, max_insertion=0.5, max_break
     cif = out / "0000_ksi_wildtype.cif"
     shutil.copy(wt, cif)
     _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
-    print(f"wild-type KSI added as design 0, from {wt}")
+    print("wild-type KSI added as design 0")
 
     reports = {src: json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text()) for src in cifs}
     # a metric RFdiffusion3 could not compute is left out of the file, so missing counts as bad
     survivors = [src for src in cifs
                  if reports[src]["metrics"].get("insertion_rmsd", 99) < max_insertion
                  and reports[src]["metrics"].get("n_chainbreaks", 99) <= max_breaks]
-    print(f"{len(survivors)} of {len(cifs)} backbones from {source} survive "
-          f"(insertion RMSD below {max_insertion} A, at most {max_breaks} chain breaks)")
+    print(f"{len(survivors)} of {len(cifs)} backbones survive: insertion RMSD below "
+          f"{max_insertion} A, at most {max_breaks} chain breaks")
     if not survivors:
         raise RuntimeError("No backbone survived. Go back to Day 7 and generate more, "
                            "or call load_backbones with a looser max_insertion.")
@@ -321,7 +343,7 @@ def load_backbones(folder="backbones", source=DAY7, max_insertion=0.5, max_break
                 ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
                 non_loop_fraction=m.get("non_loop_fraction", np.nan))
 
-    print(f"{len(survivors)} backbones added as designs 1 to {_next_index() - 1}")
+    print(f"added as designs 1 to {_next_index() - 1}")
     return DESIGNS
 
 
@@ -335,6 +357,7 @@ def run_ligandmpnn(file, motif, folder, n_sequences=8, temperature=0.1):
     motif = _motif(motif)
     parent = _parent(path)
     out = _folder(folder)
+    _banner(f"LigandMPNN based on design {_short(path)}")
 
     pdb = _as_pdb(path, WORK / "converted")           # LigandMPNN reads PDB
     chain = max(_parse(pdb), key=len).id
@@ -384,9 +407,9 @@ def run_ligandmpnn(file, motif, folder, n_sequences=8, temperature=0.1):
         raise RuntimeError(f"LigandMPNN wrote sequences but no packed structures into "
                            f"{out / 'packed'}, so there is nothing to design on next.")
 
-    print(f"{len(made)} designs added, {made[0]} to {made[-1]}, in {seconds:.0f} s")
     best = DESIGNS.loc[made, "mpnn_confidence"].idxmax()
-    print(f"most confident is design {best}, {DESIGNS.loc[best, 'file']}")
+    print(f"designs {made[0]} to {made[-1]} added, in {seconds:.0f} s")
+    print(f"most confident: design {best}, written to {_short(DESIGNS.loc[best, 'file'])}")
     return DESIGNS
 
 
@@ -398,11 +421,21 @@ _ROSETTA = {}
 def _rosetta():
     """Start Rosetta once, the first time a Rosetta tool is called."""
     if not _ROSETTA:
-        import pyrosetta
-        from pyrosetta.rosetta.core.kinematics import MoveMap
-        pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
-                       f"{INPUT / 'Parameters' / 'ASH.params'} "
-                       "-use_input_sc -gen_potential -mute all")
+        import contextlib, io
+
+        # PyRosetta prints a licence box and a version line of its own, some of it on import
+        notice = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(notice), contextlib.redirect_stderr(notice):
+                import pyrosetta
+                from pyrosetta.rosetta.core.kinematics import MoveMap
+                pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
+                               f"{INPUT / 'Parameters' / 'ASH.params'} "
+                               "-use_input_sc -gen_potential -mute all")
+        except Exception:                           # something went wrong, so show what it said
+            print(notice.getvalue()[-2000:])
+            raise
+
         movemap = MoveMap(); movemap.set_bb(True); movemap.set_chi(True); movemap.set_jump(True)
         _ROSETTA.update(pyrosetta=pyrosetta, movemap=movemap,
                         scorefxn=pyrosetta.create_score_function("ref2015"))
@@ -442,6 +475,7 @@ def run_rosettadesign(file, motif, folder, cycles=1):
     motif = _motif(motif)
     parent = _parent(path)
     out = _folder(folder)
+    _banner(f"RosettaDesign based on design {_short(path)}")
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
@@ -469,13 +503,13 @@ def run_rosettadesign(file, motif, folder, cycles=1):
 
     _record(index, parent, "rosettadesign", designed, motif, time_s=round(seconds, 1),
             total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
-    print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, "
-          f"in {seconds:.0f} s, written to {designed}")
+    print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, in {seconds:.0f} s")
+    print(f"written to {_short(designed)}")
     return DESIGNS
 
 
-def run_rosettascore(file, motif, cycles=1):
-    """Settle a structure into the Rosetta force field and score it, as on Day 3. Returns DESIGNS.
+def run_rosettarelax(file, motif, cycles=1):
+    """Settle a structure into the Rosetta force field with FastRelax, as on Day 3. Returns DESIGNS.
 
     Rosetta has never seen a Boltz-2 prediction, so scoring one as it comes mostly measures that.
     One relax cycle settles it first. cycles=0 scores the structure exactly as it is, and more
@@ -489,6 +523,7 @@ def run_rosettascore(file, motif, cycles=1):
     path = _structure(file)
     motif = _motif(motif)
     parent = _parent(path)
+    _banner(f"RosettaRelax based on design {_short(path)}")
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     was_total, was_binding = _energies(pose, scorefxn)
@@ -502,14 +537,51 @@ def run_rosettascore(file, motif, cycles=1):
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
-    scored = _file(path.parent, index, path, "rosettascore", ".pdb")
+    scored = _file(path.parent, index, path, "rosettarelax", ".pdb")
     pose.dump_pdb(str(scored))
 
-    _record(index, parent, "rosettascore", scored, motif, time_s=round(seconds, 1),
+    _record(index, parent, "rosettarelax", scored, motif, time_s=round(seconds, 1),
             total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
     print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
           f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
-    print(f"written to {scored}")
+    print(f"written to {_short(scored)}")
+    return DESIGNS
+
+
+def run_rosettaminimize(file, motif):
+    """Minimize a structure in the Rosetta force field and score it, as on Day 7. Returns DESIGNS.
+
+    Minimizing only slides the atoms downhill: no side chain is repacked and the sequence does
+    not change, so it is far quicker than a relax. Use it to take the worst of a clash out
+    before scoring; use run_rosettarelax when you want the structure properly settled.
+
+    The minimized structure is written beside the one it came from.
+    """
+    pyrosetta, scorefxn, movemap = _rosetta()
+    from pyrosetta.rosetta.protocols.minimization_packing import MinMover
+
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    _banner(f"RosettaMinimize based on design {_short(path)}")
+
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
+    was_total, was_binding = _energies(pose, scorefxn)
+
+    t0 = time.time()
+    MinMover(movemap, scorefxn, "lbfgs_armijo_nonmonotone", 0.001, True).apply(pose)
+    seconds = time.time() - t0
+    total, binding = _energies(pose, scorefxn)
+
+    index = _next_index()
+    minimized = _file(path.parent, index, path, "rosettaminimize", ".pdb")
+    pose.dump_pdb(str(minimized))
+
+    _record(index, parent, "rosettaminimize", minimized, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1))
+    print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
+          f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
+    print(f"written to {_short(minimized)}")
     return DESIGNS
 
 
@@ -524,6 +596,7 @@ def run_boltz2(file, motif, folder):
     motif = _motif(motif)
     parent = _parent(path)
     out = _folder(folder)
+    _banner(f"Boltz-2 based on design {_short(path)}")
 
     sequence = _sequence(path)
     name = f"pred_{out.name}"
@@ -566,7 +639,7 @@ sequences:
     _record(index, parent, "boltz2", model, motif, time_s=round(seconds, 1),
             plddt=round(conf["complex_plddt"], 3), ptm=round(conf["ptm"], 3),
             iptm=round(conf["iptm"], 3), ca_rmsd_to_parent=rmsd)
-    print(f"design {index}: pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   "
-          f"pTM {conf['ptm']:.3f}   C-alpha RMSD to the design {rmsd} A")
-    print(f"written to {model}")
+    print(f"design {index}: pLDDT {conf['complex_plddt']:.3f}, ipTM {conf['iptm']:.3f}, "
+          f"pTM {conf['ptm']:.3f}, C-alpha RMSD to the design {rmsd} A, in {seconds:.0f} s")
+    print(f"written to {_short(model)}")
     return DESIGNS

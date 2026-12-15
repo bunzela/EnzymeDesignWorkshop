@@ -133,11 +133,18 @@ def _parent(path):
 
 
 def _folder(name):
-    """A new folder for the results, inside Day8_Campaign_initial_design."""
+    """A new folder for the results, inside Day8_Campaign_initial_design.
+
+    It has to be new: a folder that exists already holds a run you have done, and nothing
+    here is allowed to write over it.
+    """
     out = Path(name)
     if not out.is_absolute() and out.parts[:1] != WORK.parts[:1]:
         out = WORK / out
-    out.mkdir(parents=True, exist_ok=True)
+    if out.exists():
+        raise FileExistsError(f"{out} exists already, so this step was not run. "
+                              f"Give a new folder name, or delete that folder yourself.")
+    out.mkdir(parents=True)
     return out
 
 
