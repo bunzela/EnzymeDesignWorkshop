@@ -96,7 +96,7 @@ def check(f):
     if "_UMR" in f:
         for i, c in enumerate(cells):
             s = "".join(c["source"])
-            for w in ("CONDA_EXE", "MPNN_ENV", "MPNN_DIR", "RFD3_ENV", "/opt/", "conda", "sbatch", "on the cluster", "the cluster"):
+            for w in ("CONDA_EXE", "MPNN_ENV", "MPNN_DIR", "RFD3_ENV", "/opt/", "conda", "sbatch", "on the cluster", "the cluster", "RAVEN", "VIPER"):
                 if w in s: bad(f, f"cell {i} mentions {w!r}")
     if "_MPI" in f:
         for i, c in enumerate(cells):

@@ -428,6 +428,8 @@ def build(stem, ops):
             ast.parse(s)
         cell["source"] = s.splitlines(keepends=True)
     add_shell_line(next(c for c in nb["cells"] if c["cell_type"] == "code"))
+    # the RAVEN warning is about the cluster, so it has no place in a UMR notebook
+    nb["cells"] = [c for c in nb["cells"] if "please run on RAVEN" not in "".join(c["source"])]
     # the UMR notebooks must not keep any cluster-only machinery
     for c in nb["cells"]:
         if c["cell_type"] != "code":
