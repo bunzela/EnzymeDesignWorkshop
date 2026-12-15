@@ -402,7 +402,7 @@ def _rosetta():
         from pyrosetta.rosetta.core.kinematics import MoveMap
         pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
                        f"{INPUT / 'Parameters' / 'ASH.params'} "
-                       "-ex1 -ex2aro -use_input_sc -gen_potential -mute all")
+                       "-use_input_sc -gen_potential -mute all")
         movemap = MoveMap(); movemap.set_bb(True); movemap.set_chi(True); movemap.set_jump(True)
         _ROSETTA.update(pyrosetta=pyrosetta, movemap=movemap,
                         scorefxn=pyrosetta.create_score_function("ref2015"))
