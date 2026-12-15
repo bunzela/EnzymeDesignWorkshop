@@ -148,6 +148,17 @@ def _folder(name):
     return out
 
 
+def _span(numbers):
+    """Residue numbers as one short string, with runs written as 20-45."""
+    runs, numbers = [], sorted(set(int(n) for n in numbers))
+    for n in numbers:
+        if runs and n == runs[-1][1] + 1:
+            runs[-1][1] = n
+        else:
+            runs.append([n, n])
+    return " ".join(str(a) if a == b else f"{a}-{b}" for a, b in runs)
+
+
 def _short(path):
     """The last folder and the file name, which is all you need to tell designs apart."""
     path = Path(path)
