@@ -36,18 +36,18 @@ WORK.mkdir(exist_ok=True)
 DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
 DESIGNS_FILE = WORK / "designs.csv"
 
-METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "fastdesign", "boltz2")
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettascore", "boltz2")
 
 # ---------------------------------------------------------------- the table
 
 TEXT  = ["tool", "file", "sequence", "motif", "settings", "timestamp", "notes"]
 FLOAT = ["time_s", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
          "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
-         "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1"]
+         "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1", "d_base_C", "oxyanion_hbonds"]
 COLUMNS = ["parent_index", "tool", "file", "sequence", "motif", "settings", "time_s",
            "timestamp", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
            "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
-           "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1", "notes"]
+           "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1", "d_base_C", "oxyanion_hbonds", "notes"]
 
 
 def _empty():
@@ -125,8 +125,6 @@ def _motif(motif):
 def _parent(path):
     """The index of the row that made this file, or -1 if no tool here made it."""
     for index, row in DESIGNS.iloc[::-1].iterrows():
-        if row["tool"] == "score":                  # scoring makes no structure, so it is no parent
-            continue
         if row["file"] and Path(row["file"]).resolve() == path.resolve():
             return int(index)
     return -1
@@ -170,20 +168,62 @@ def _sequence(file):
     return "".join(seq1(r.get_resname()) for r in chain if r.id[0] == " ")
 
 
+def _models(file):
+    """Every model in the file: one for a structure, many for a trajectory."""
+    from Bio.PDB import MMCIFParser, PDBParser
+    parser = MMCIFParser(QUIET=True) if str(file).endswith(".cif") else PDBParser(QUIET=True)
+    return list(parser.get_structure("s", str(file)))
+
+
+def _distances(model, motif):
+    """The three catalytic distances in one structure, in Angstrom.
+
+    The motif is one tyrosine and two aspartates, whatever they are numbered here. The
+    aspartate nearer O1 of equilenin is the second oxyanion hole donor, so its distance goes
+    to O1; the other one is the catalytic base, and its distance goes to the nearest carbon
+    of the ligand.
+    """
+    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan, "d_base_C": np.nan}
+    equ = next(r for r in model.get_residues() if r.get_resname() == "EQU")
+    o1 = equ["O1"]
+    carbons = [a for a in equ if (a.element or a.get_name()[0]).upper() == "C"]
+    res = [r for r in max(model, key=len) if r.id[0] == " " and r.id[1] in (motif or [])]
+
+    tyr = [r["OH"] - o1 for r in res if r.get_resname() == "TYR" and "OH" in r]
+    if tyr:
+        out["d_tyr_O1"] = float(min(tyr))
+
+    # both aspartates, nearest to O1 first
+    asp = sorted((min(a - o1 for a in r if a.get_name() in ("OD1", "OD2")), r)
+                 for r in res if r.get_resname() in ("ASP", "ASH")
+                 and any(a.get_name() in ("OD1", "OD2") for a in r))
+    if asp:
+        out["d_asp_O1"] = float(asp[0][0])
+    if len(asp) > 1 and carbons:                    # the far one is the base
+        base = [a for a in asp[-1][1] if a.get_name() in ("OD1", "OD2")]
+        out["d_base_C"] = float(min(a - c for a in base for c in carbons))
+    return out
+
+
 def _geometry(file, motif):
-    """Distance from O1 of equilenin to the Tyr OH and to the closest Asp oxygen of the motif."""
-    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan}
+    """The three catalytic distances, and how many oxyanion hole hydrogen bonds they make.
+
+    A hydrogen bond is counted when a donor sits closer than 3.5 A to O1, which in 1OH0 both
+    of them do, at about 2.5 A. A trajectory is averaged over its second half, because the
+    first half is still settling in.
+    """
+    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan, "d_base_C": np.nan, "oxyanion_hbonds": np.nan}
     try:
-        model = _parse(file)
-        o1 = next(a for a in model.get_atoms()
-                  if a.get_parent().get_resname() == "EQU" and a.get_name() == "O1")
-        chain = max(model, key=len)
-        res = [r for r in chain if r.id[0] == " " and r.id[1] in (motif or [])]
-        tyr = [r["OH"] - o1 for r in res if r.get_resname() == "TYR" and "OH" in r]
-        asp = [a - o1 for r in res if r.get_resname() in ("ASP", "ASH")
-               for a in r if a.get_name() in ("OD1", "OD2")]
-        if tyr: out["d_tyr_O1"] = round(float(min(tyr)), 2)
-        if asp: out["d_asp_O1"] = round(float(min(asp)), 2)
+        models = _models(file)
+        frames = [_distances(m, motif) for m in models[len(models) // 2:]]   # the second half
+        for key in ("d_tyr_O1", "d_asp_O1", "d_base_C"):
+            values = [f[key] for f in frames if f[key] == f[key]]
+            if values:
+                out[key] = round(sum(values) / len(values), 2)
+
+        found = [d for d in (out["d_tyr_O1"], out["d_asp_O1"]) if d == d]
+        if found:
+            out["oxyanion_hbonds"] = sum(d < 3.5 for d in found)
     except Exception:
         pass
     return out
@@ -361,7 +401,7 @@ def _energies(pose, scorefxn):
     return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
 
 
-def run_fastdesign(file, motif, folder, cycles=1):
+def run_rosettadesign(file, motif, folder, cycles=1):
     """Design a sequence with Rosetta FastDesign, holding the motif. Returns DESIGNS."""
     pyrosetta, scorefxn, movemap = _rosetta()
     from pyrosetta.rosetta.core.select.residue_selector import ResidueIndexSelector, OrResidueSelector
@@ -395,32 +435,53 @@ def run_fastdesign(file, motif, folder, cycles=1):
     seconds = time.time() - t0
 
     index = _next_index()
-    designed = _file(out, index, path, "fastdesign", ".pdb")
+    designed = _file(out, index, path, "rosettadesign", ".pdb")
     pose.dump_pdb(str(designed))
     total, binding = _energies(pose, scorefxn)
 
-    _record(index, parent, "fastdesign", designed, motif, time_s=round(seconds, 1),
+    _record(index, parent, "rosettadesign", designed, motif, time_s=round(seconds, 1),
             total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
     print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, "
           f"in {seconds:.0f} s, written to {designed}")
     return DESIGNS
 
 
-def run_score(file, motif):
-    """Score a structure with Rosetta, as on Day 3. Adds a row, writes no structure. Returns DESIGNS."""
-    pyrosetta, scorefxn, _ = _rosetta()
+def run_rosettascore(file, motif, cycles=1):
+    """Settle a structure into the Rosetta force field and score it, as on Day 3. Returns DESIGNS.
+
+    Rosetta has never seen a Boltz-2 prediction, so scoring one as it comes mostly measures that.
+    One relax cycle settles it first. cycles=0 scores the structure exactly as it is, and more
+    cycles are slower and usually better. The sequence does not change either way.
+
+    The scored structure is written beside the one it came from.
+    """
+    pyrosetta, scorefxn, movemap = _rosetta()
+    from pyrosetta.rosetta.protocols.relax import FastRelax
 
     path = _structure(file)
     motif = _motif(motif)
     parent = _parent(path)
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
+    was_total, was_binding = _energies(pose, scorefxn)
+
+    t0 = time.time()
+    if cycles:
+        relax = FastRelax(scorefxn, cycles)
+        relax.set_movemap(movemap)
+        relax.apply(pose)
+    seconds = time.time() - t0
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
-    _record(index, parent, "score", path, motif,
-            total_score=round(total, 1), binding=round(binding, 1))
-    print(f"design {index}: {path.name} scores {total:.1f} REU, binding {binding:.1f} REU")
+    scored = _file(path.parent, index, path, "rosettascore", ".pdb")
+    pose.dump_pdb(str(scored))
+
+    _record(index, parent, "rosettascore", scored, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
+    print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
+          f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
+    print(f"written to {scored}")
     return DESIGNS
 
 
