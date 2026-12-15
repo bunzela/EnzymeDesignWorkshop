@@ -1,8 +1,7 @@
 GENERAL
 Harmonize the notebooks with each other
 Setup instructions via GitHub
-README still a placeholder
-Remove AI-sounding wording throughout
+Remove AI-sounding wording throughout -> done for Days 3 to 7, still open for Days 8 and 9
 Two sets of exam questions, 20 points each
 Presentation topics and literature
 
@@ -15,39 +14,52 @@ design_rosetta.pdb -> Days 6, 8
 design_mpnn.pdb -> Days 6, 8
 Backup_Files/<Notebook_name>/ -> fallback outputs for every notebook
 
+GENERATORS
+make_umr_versions.py fails at Day 8 and so never reaches Day 9: both specs were written
+    against the old notebooks and no longer match. Rewrite them, as was done for Day 7 on 15.12.
+make_student_versions.py BUILDS stops at Day 7. Days 8 and 9 need entries and blanking pairs.
+
 DAYS
 Day 1 -> check runs on MaRC3a
 
 Day 2 -> check runs on Raven / MaRC3a
+      -> UMR version is hand-maintained and outside make_umr_versions.py
 
 Day 3 -> check runs on MaRC3a
 
 Day 4 -> verify the FastDesign import path and per-run timing; does a batch of 10 fit the session
       -> check runs on Raven / MaRC3a
+      -> slide 10 of the deck has its two headings swapped; tell Daniel, or leave it
 
-Day 5 -> confirm MPNN_ENV + MPNN_DIR in section 0
-      -> verify LigandMPNN flag names (--redesigned_residues, --batch_size) and the FASTA header fields
+Day 5 -> MPI route has never been run end to end
+      -> the Boltz call has no --no_kernels, unlike Days 2, 4, 7 and 8; settle whether it needs one
       -> check runs on Raven / MaRC3a
 
-Day 6 -> GPU run, and whether 5 ns fits a session
+Day 6 -> MPI route never run end to end by us, though the class ran it 14.12
       -> check runs on Raven / MaRC3a
 
-Day 7 -> confirm RFD3_ENV
-      -> does RFd3 accept the PDB converted from the Boltz-2 mmCIF
-      -> confirm the exact format of diffused_index_map, and --fixed_residues vs --redesigned_residues
-      -> check runs on Raven / MaRC3a
+Day 7 -> DONE 15.12: MPI run end to end on Raven, all four versions released.
+      -> RFD3_ENV is "rfd3"; RFd3 reads the PDB converted from the Boltz-2 mmCIF;
+         diffused_index_map returns "A98"-style labels and --fixed_residues is the right flag.
+      -> students must be able to traverse /u/bunzela/bin/LigandMPNN and read model_params/.
+         Worked for Adrian; unverified for a student account.
+      -> check runs on MaRC3a
 
 Day 8 -> confirm Input_Files/Backbones/*.pdb naming, and whether the backbones contain EQU
-      -> confirm RFd3 keeps motif residue identities (the motif is found as the non-glycine residues)
+      -> section 1 finds the motif as the non-glycine residues, but RFd3 writes a real sequence.
+         Either strip the supplied backbones to poly-glycine, or ship their index maps.
+      -> ASH_RESIDUE in 3.6 defaults to None, so every Asp stays charged. Say which one carries
+         the proton, or have the notebook find it next to O1.
       -> verify the LigandMPNN --pack_side_chains output folder
-      -> decide where students upload the handover folder by 15:00
+      -> tell students where to send the designs they want simulated by Thursday noon
+      -> UMR version and student versions do not exist yet
       -> check runs on Raven / MaRC3a
 
 Day 9 -> supply the trajectories, including a wild-type run so the numbers have a comparison
+      -> UMR version and student versions do not exist yet
       -> check runs on Raven / MaRC3a
 
 AT THE VERY END
 Distribute the presentation topics in the Day 2 lecture (6 method days across 8 students)
 Strip all outputs: jupyter nbconvert --clear-output --inplace
-Split every notebook into a student version and a solution version (one pass, since each TODO cell is
-followed directly by its solution)
+Delete TEMP_STUDENT_VERSION_DO_NOT_USE_YET/, which is long stale
