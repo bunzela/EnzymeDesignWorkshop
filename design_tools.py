@@ -4,27 +4,19 @@ Every tool is called the same way:
 
     run_something(input_file, output_folder)
 
-``input_file`` is the structure to work on. ``output_folder`` is a new folder
-inside ``WORK``, and its name is the tag the results are recorded under, which
-is how the table in the notebook and the whole of Day 9 find them again.
+``input_file`` is the structure to work on, ``output_folder`` a new folder to
+write into. Every tool returns a dict of what it measured, with the file it
+made under ``"file"``, which the notebook puts into its own log.
 
-Each tool returns the file it made, so the output of one is the input of the
-next. Nothing is imported or started until you call a tool, so importing this
-module is cheap and the tools cannot interfere with each other.
+Nothing is imported or started until you call a tool, so importing this module
+is cheap and the tools cannot interfere with each other.
 """
 from pathlib import Path
-import csv
 
-INPUT = Path("Input_Files")
-WORK  = Path("Day8_Campaign_initial_design")
-WORK.mkdir(exist_ok=True)
+INPUT = Path("Input_Files")                     # parameter files the tools need
+TRAJECTORIES = Path("Day8_Campaign_initial_design") / "trajectories"
 
-TRAJECTORIES = WORK / "trajectories"    # run_openmm writes one file per run here, for Day 9
-TRAJECTORIES.mkdir(exist_ok=True)
-
-BACKBONES = sorted((INPUT / "Backbones").glob("*.pdb"))
 MOTIF = {}      # file name -> the catalytic positions in that file
-log   = {}      # tag -> everything the tools recorded about that design
 
 
 def motif_of(input_file):
@@ -36,58 +28,7 @@ def motif_of(input_file):
     return MOTIF[name]
 
 
-def show_backbones():
-    """Print what is in each backbone you were given, and work out its motif."""
-    from Bio.PDB import PDBParser
 
-    for bb in BACKBONES:
-        model   = PDBParser(QUIET=True).get_structure("bb", bb)[0]
-        protein = [r for r in model.get_residues() if r.id[0] == " "]
-        hetero  = [r for r in model.get_residues() if r.id[0] != " "]
-        MOTIF[bb.name] = [r.id[1] for r in protein if r.get_resname() != "GLY"]
-
-        print(f"{bb.name}")
-        print(f"  {len(protein)} residues, other molecules present: {[r.get_resname() for r in hetero]}")
-        print(f"  motif at {MOTIF[bb.name]}, which is "
-              f"{[r.get_resname() for r in protein if r.id[1] in MOTIF[bb.name]]}")
-        if not MOTIF[bb.name]:
-            print("  NO MOTIF FOUND, every residue is glycine. Ask an instructor before designing.")
-
-
-def show_log():
-    """Print every design you have made so far, and what each tool said about it."""
-    cols = ["tag", "source", "method", "mpnn_confidence", "rosetta_score", "binding_energy",
-            "plddt", "iptm", "ptm"]
-
-    print(f"{len(log)} designs so far\n")
-    print("  ".join(f"{c:>15}" for c in cols))
-    for entry in log.values():
-        print("  ".join(f"{str(entry.get(c, '')):>15}" for c in cols))
-
-
-def hand_over(tags, structures, note):
-    """Collect the designs you want simulated, with a table of everything you made."""
-    hand = WORK / "handover"
-    hand.mkdir(exist_ok=True)
-
-    for tag, pdb in zip(tags, structures):
-        target = hand / f"{tag}.pdb"
-        target.write_bytes(Path(pdb).read_bytes())
-        print("copied", target.name)
-
-    cols = ["tag", "source", "method", "simulated", "sequence", "mpnn_confidence",
-            "rosetta_score", "binding_energy", "plddt", "iptm", "ptm"]
-    with open(hand / "designs.csv", "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols + ["handed_over"], extrasaction="ignore")
-        w.writeheader()
-        for entry in log.values():
-            w.writerow({**entry, "handed_over": entry["tag"] in tags})
-
-    (hand / "note.txt").write_text(note)
-
-    print(f"\n{len(log)} designs listed in {hand / 'designs.csv'}")
-    print(f"{len(tags)} structures handed over")
-    print(f"\nDownload the whole {hand.name} folder and send it where the instructors asked.")
 
 
 def run_rfdiffusion3(input_file, output_folder, length="120-160", n_backbones=8):
@@ -157,14 +98,11 @@ def run_rfdiffusion3(input_file, output_folder, length="120-160", n_backbones=8)
 
     motif = sorted(int("".join(c for c in str(p) if c.isdigit()))   # "A57" or 57, either way
                    for p in index_map.values())
-    BACKBONES.append(backbone)
     MOTIF[backbone.name] = motif
-    log.setdefault(tag, {"tag": tag}).update(
-        {"source": Path(input_file).name, "method": f"RFdiffusion3 length {length}",
-         "insertion_rmsd": round(rmsd, 2)})
 
     print(f"\nkept {backbone.name}, insertion {rmsd:.2f}, motif at {motif}")
-    return backbone
+    return {"source": Path(input_file).name, "method": f"RFdiffusion3 length {length}",
+            "insertion_rmsd": round(rmsd, 2), "file": backbone}
 
 
 def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, catalytic=None):
@@ -216,13 +154,11 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, ca
 
     if structure:
         MOTIF[structure.name] = catalytic       # same numbering, so the motif carries over
-    log.setdefault(tag, {"tag": tag}).update(
-        {"source": Path(input_file).name, "method": f"LigandMPNN T={temperature}",
-         "sequence": seq, "mpnn_confidence": round(conf, 4)})
 
     print(f"{len(designs)} sequences, best confidence {conf:.3f}")
     print(f"packed structure {structure}")
-    return structure
+    return {"source": Path(input_file).name, "method": f"LigandMPNN T={temperature}",
+            "sequence": seq, "mpnn_confidence": round(conf, 4), "file": structure}
 
 
 def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
@@ -270,13 +206,11 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
     binding = scorefxn(pose) - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
 
     MOTIF[designed.name] = catalytic            # same numbering, so the motif carries over
-    log.setdefault(tag, {"tag": tag}).update(
-        {"source": Path(input_file).name, "method": f"Rosetta FastDesign x{cycles}",
-         "sequence": pose.sequence()[:LIG-1], "rosetta_score": round(scorefxn(pose), 1),
-         "binding_energy": round(binding, 1)})
 
     print(f"score {scorefxn(pose):.1f} REU, binding {binding:.1f} REU, written to {designed}")
-    return designed
+    return {"source": Path(input_file).name, "method": f"Rosetta FastDesign x{cycles}",
+            "sequence": pose.sequence()[:LIG-1], "rosetta_score": round(scorefxn(pose), 1),
+            "binding_energy": round(binding, 1), "file": designed}
 
 
 def run_fastrelax(input_file, output_folder, cycles=1):
@@ -314,14 +248,13 @@ def run_fastrelax(input_file, output_folder, cycles=1):
 
     if Path(input_file).name in MOTIF:          # relax changes no numbering
         MOTIF[relaxed.name] = MOTIF[Path(input_file).name]
-    log.setdefault(tag, {"tag": tag}).update(
-        {"source": Path(input_file).name, "method": f"Rosetta FastRelax x{cycles}",
-         "rosetta_score": round(after_total, 1), "binding_energy": round(after_binding, 1)})
 
     print(f"  total   {before_total:9.1f} -> {after_total:9.1f} REU")
     print(f"  binding {before_binding:9.1f} -> {after_binding:9.1f} REU")
     print(f"  written to {relaxed}")
-    return relaxed
+    return {"source": Path(input_file).name, "method": f"Rosetta FastRelax x{cycles}",
+            "rosetta_score": round(after_total, 1), "binding_energy": round(after_binding, 1),
+            "file": relaxed}
 
 
 def run_boltz2(input_file, output_folder, diffusion_samples=1):
@@ -363,13 +296,11 @@ sequences:
     prediction = out / f"boltz_results_{name}" / "predictions" / name
     conf = json.loads((prediction / f"confidence_{name}_model_0.json").read_text())
 
-    log.setdefault(tag, {"tag": tag}).update(
-        {"plddt": round(conf["complex_plddt"], 3),
-         "iptm":  round(conf["iptm"], 3),
-         "ptm":   round(conf["ptm"], 3)})
-
     print(f"pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   pTM {conf['ptm']:.3f}")
-    return prediction / f"{name}_model_0.cif"
+    return {"plddt": round(conf["complex_plddt"], 3),
+            "iptm":  round(conf["iptm"], 3),
+            "ptm":   round(conf["ptm"], 3),
+            "file":  prediction / f"{name}_model_0.cif"}
 
 
 def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=100, save_ps=10):
@@ -390,6 +321,7 @@ def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=1
     forcefield = app.ForceField("amber14-all.xml", "amber14/tip3p.xml", str(PARAMS / "EQU.xml"))
 
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
+    TRAJECTORIES.mkdir(parents=True, exist_ok=True)
     tag = out.name
 
     # ---- build the model, as in Day 6 section 1 ----
@@ -449,11 +381,10 @@ def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=1
     print(f"production finished in {(time.time()-t0)/60:.0f} min")
     simulation.reporters.clear()
 
-    # one water-free file holding every frame, which Day 9 and PyMOL both open directly
+    # one water-free file holding every frame, which PyMOL opens directly
     frames = mdt.load(str(out / "trajectory.dcd"), top=str(out / "system.pdb"))
     trajectory = TRAJECTORIES / f"{tag}.pdb"
     frames.atom_slice(frames.topology.select("protein or resname EQU")).save_pdb(str(trajectory))
 
-    log.setdefault(tag, {"tag": tag}).update({"simulated": f"OpenMM {prod_ns} ns"})
-    print(f"trajectory in {trajectory}, ready for Day 9")
-    return trajectory
+    print(f"trajectory in {trajectory}")
+    return {"simulated": f"OpenMM {prod_ns} ns", "file": trajectory}
