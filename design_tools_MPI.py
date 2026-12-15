@@ -1,191 +1,404 @@
-"""The Day 8 toolbox: one function per tool, each one setting its own tool up.
+"""The Day 8 toolbox for the cluster: one function per tool, and one table that remembers everything.
 
 Every tool is called the same way:
 
-    run_something(input_file, output_folder)
+    DESIGNS = run_something(file, motif, folder)
 
-``input_file`` is the structure to work on, ``output_folder`` a new folder to
-write into. Every tool prints what it measured and returns the file it made,
-so the output of one tool is the input of the next.
+``file``    the structure to work on, from the ``file`` column of DESIGNS
+``motif``   its catalytic residues, from the ``motif`` column of DESIGNS
+``folder``  a name for a new folder inside Day8_Campaign_initial_design
 
-Nothing is imported or started until you call a tool, so importing this module
-is cheap and the tools cannot interfere with each other.
+So a call reads straight out of the table:
+
+    DESIGNS = run_ligandmpnn(DESIGNS.loc[3, "file"], DESIGNS.loc[3, "motif"], "mpnn_1")
+
+Every tool prints what it measured, adds its results to DESIGNS and returns the whole table,
+so you always work on the newest version of it.
+
+DESIGNS has one row per structure a tool produced, numbered by its index. A structure that
+goes through several tools gets one row per tool, and ``parent_index`` says which row it came
+from, so the table is the family tree of everything you made. It is saved to ``designs.csv``
+after every run, so a restart of the kernel loses nothing.
+
+Nothing heavy is imported or started until you call a tool.
 """
+import os
+import shutil
+import time
 from pathlib import Path
 
-INPUT = Path("Input_Files")                     # parameter files the tools need
-TRAJECTORIES = Path("Day8_Campaign_initial_design") / "trajectories"
+import numpy as np
+import pandas as pd
 
-MOTIF = {}      # file name -> the catalytic positions in that file
+INPUT = Path("Input_Files")                         # parameter files
 
+# Where the tools live on the cluster. An instructor confirms these.
+MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")     # the folder holding run.py, as on Day 5
+MPNN_PARAMS = MPNN_DIR / "model_params"             # the trained weights
+BOLTZ_ENV   = "boltz"                               # conda environment holding the boltz command
+WORK  = Path("Day8_Campaign_initial_design")
+WORK.mkdir(exist_ok=True)
+DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
+DESIGNS_FILE = WORK / "designs.csv"
 
-def motif_of(input_file):
-    """The catalytic positions of a structure, inherited from whatever it was made from."""
-    name = Path(input_file).name
-    if name not in MOTIF:
-        raise KeyError(f"no motif known for {name}. Run section 1 first, "
-                       f"or say which positions to hold with catalytic=[...]")
-    return MOTIF[name]
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "fastdesign", "boltz2")
 
+# ---------------------------------------------------------------- the table
 
-
-
-
-def run_rfdiffusion3(input_file, output_folder, length="120-160", n_backbones=8):
-    """Build backbones around the KSI theozyme. Returns the best one of the batch."""
-    import subprocess, time, os, json, gzip, shutil
-    from Bio.PDB import MMCIFParser, PDBParser, PDBIO
-
-    CONDA    = os.environ.get("CONDA_EXE", "conda")
-    RFD3_ENV = "rfd3"                              # conda environment holding the rfd3 command
-    THEOZYME = {"A16": "OH,CZ,CE1,CE2,CD1,CD2,CG,CB",      # held from CB out, as on Day 7
-                "A40": "OD1,OD2,CG,CB", "A103": "OD1,OD2,CG,CB"}
-
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    tag = out.name
-
-    # RFdiffusion3 wants a PDB, and reads the paths inside the spec relative to the
-    # folder the spec sits in, so this one has to be absolute
-    parser = MMCIFParser(QUIET=True) if str(input_file).endswith(".cif") else PDBParser(QUIET=True)
-    io = PDBIO(); io.set_structure(parser.get_structure("theozyme", input_file))
-    theozyme_pdb = out / "theozyme.pdb"; io.save(str(theozyme_pdb))
-
-    spec = {tag: {"input": str(theozyme_pdb.resolve()), "ligand": "EQU",
-                  "unindex": ",".join(THEOZYME), "length": length,
-                  "select_fixed_atoms": {**THEOZYME, "EQU": "ALL"},   # ALL pins the ligand; "" would unfix it
-                  "select_buried":  {"EQU": "O1"},
-                  "select_exposed": {"EQU": "O26"}}}
-    spec_file = out / "spec.json"
-    spec_file.write_text(json.dumps(spec, indent=4))
-
-    cmd = (f"{CONDA} run -n {RFD3_ENV} --no-capture-output rfd3 design "
-           f"out_dir={out / 'rfd3'} inputs={spec_file} diffusion_batch_size={n_backbones} "
-           f"n_batches=1 skip_existing=False prevalidate_inputs=True")
-
-    t0  = time.time()
-    run = subprocess.run(cmd.split(), capture_output=True, text=True)
-    print(f"finished in {time.time()-t0:.0f} s")
-
-    if run.returncode != 0:
-        print(run.stderr[-2000:])
-        return None
-
-    # ---- keep the backbone that reproduced the theozyme best ----
-    best = None
-    for cif in sorted((out / "rfd3").rglob("*.cif.gz")):
-        report = json.loads(Path(str(cif).replace(".cif.gz", ".json")).read_text())
-        rmsd   = report["metrics"].get("insertion_rmsd", 99)    # missing counts as bad
-        breaks = report["metrics"].get("n_chainbreaks", 99)
-        print(f"  {cif.name}  insertion {rmsd:.2f}, breaks {breaks}")
-        if breaks == 0 and (best is None or rmsd < best[0]):
-            best = (rmsd, cif, report["diffused_index_map"])
-
-    if best is None:
-        print("no usable backbone in this batch, run it again")
-        return None
-
-    rmsd, cif, index_map = best
-    unzipped = out / f"{tag}.cif"
-    with gzip.open(cif, "rb") as f_in, open(unzipped, "wb") as f_out:
-        shutil.copyfileobj(f_in, f_out)
-
-    # convert to PDB, as on Day 7, so every other tool can read it
-    structure = MMCIFParser(QUIET=True).get_structure("bb", unzipped)
-    for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are a single letter
-        chain.id = letter
-    backbone = out / f"{tag}.pdb"
-    io = PDBIO(); io.set_structure(structure); io.save(str(backbone))
-
-    motif = sorted(int("".join(c for c in str(p) if c.isdigit()))   # "A57" or 57, either way
-                   for p in index_map.values())
-    MOTIF[backbone.name] = motif
-
-    print(f"\nkept {backbone.name}, insertion {rmsd:.2f}, motif at {motif}")
-    return backbone
+TEXT  = ["tool", "file", "sequence", "motif", "settings", "timestamp", "notes"]
+FLOAT = ["time_s", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
+         "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
+         "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1"]
+COLUMNS = ["parent_index", "tool", "file", "sequence", "motif", "settings", "time_s",
+           "timestamp", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
+           "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
+           "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1", "notes"]
 
 
-def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, catalytic=None):
-    """Design sequences onto a backbone. Returns the packed structure of the most confident one."""
-    import subprocess, sys, time
-    from Bio.PDB import PDBParser
+def _empty():
+    kinds = {"parent_index": "int64"}
+    kinds.update({c: "float64" for c in FLOAT})
+    kinds.update({c: "object" for c in TEXT})
+    df = pd.DataFrame({c: pd.Series(dtype=kinds[c]) for c in COLUMNS})
+    df.index = pd.Index([], dtype="int64", name="index")
+    return df
 
-    MPNN_DIR    = Path("/u/bunzela/bin/LigandMPNN")     # the folder holding run.py, as on Day 5
-    MPNN_PARAMS = MPNN_DIR / "model_params"             # the trained weights
 
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    tag = out.name
-    catalytic = motif_of(input_file) if catalytic is None else catalytic
+def _read():
+    if not DESIGNS_FILE.exists():
+        return _empty()
+    df = pd.read_csv(DESIGNS_FILE, index_col="index", keep_default_na=False, na_values=[""])
+    for c in COLUMNS:
+        if c not in df:
+            df[c] = np.nan
+    for c in TEXT:
+        df[c] = df[c].astype(object).where(df[c].notna(), "")
+    return df[COLUMNS].astype({"parent_index": "int64", **{c: "float64" for c in FLOAT}})
 
-    model = PDBParser(QUIET=True).get_structure("s", input_file)[0]
-    prot  = [r for r in model.get_residues() if r.id[0] == " "]
-    chain = prot[0].get_parent().id
-    open_positions = [r.id[1] for r in prot if r.id[1] not in catalytic]
 
+DESIGNS = _read()       # picks up where you stopped, if designs.csv is already there
+
+
+def _save():
+    """Write designs.csv so that it is always either the old table or the new one, never half of one."""
+    tmp = DESIGNS_FILE.with_name(DESIGNS_FILE.name + ".tmp")
+    DESIGNS.to_csv(tmp, index_label="index")
+    with open(tmp, "rb") as f:
+        os.fsync(f.fileno())
+    os.replace(tmp, DESIGNS_FILE)       # one atomic step
+
+
+def _next_index():
+    return int(DESIGNS.index.max()) + 1 if len(DESIGNS) else 1
+
+
+def _record(index, parent_index, tool, file, motif, structure=True, **fields):
+    """Add one row and save. The sequence and the oxyanion hole are read from the file."""
+    if structure and file:
+        fields.setdefault("sequence", _sequence(file))
+        fields.update({k: v for k, v in _geometry(file, motif).items() if k not in fields})
+    row = {c: np.nan for c in COLUMNS}
+    row.update({c: "" for c in TEXT})
+    row.update(fields)
+    row.update(parent_index=parent_index, tool=tool, file=str(file) if file else "",
+               motif=" ".join(map(str, motif)) if motif else "",
+               timestamp=time.strftime("%Y-%m-%d %H:%M:%S"))
+    DESIGNS.loc[index] = [row[c] for c in COLUMNS]
+    _save()
+
+
+# ---------------------------------------------------------------- what a call gives us
+
+def _structure(file):
+    """The file to work on, as a path."""
+    path = Path(file)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} does not exist. Take a file name from the `file` "
+                                f"column of DESIGNS, as in DESIGNS.loc[3, 'file'].")
+    return path
+
+
+def _motif(motif):
+    """The catalytic residues, from the table as "40 112 115" or written out as [40, 112, 115]."""
+    if isinstance(motif, str):
+        motif = motif.split()
+    if motif is None:
+        raise ValueError("say which residues are catalytic, as in DESIGNS.loc[3, 'motif']")
+    return sorted(int(i) for i in motif)
+
+
+def _parent(path):
+    """The index of the row that made this file, or -1 if no tool here made it."""
+    for index, row in DESIGNS.iloc[::-1].iterrows():
+        if row["tool"] == "score":                  # scoring makes no structure, so it is no parent
+            continue
+        if row["file"] and Path(row["file"]).resolve() == path.resolve():
+            return int(index)
+    return -1
+
+
+def _folder(name):
+    """A new folder for the results, inside Day8_Campaign_initial_design."""
+    out = Path(name)
+    if not out.is_absolute() and out.parts[:1] != WORK.parts[:1]:
+        out = WORK / out
+    out.mkdir(parents=True, exist_ok=True)
+    return out
+
+
+def _name(path):
+    """The name a design keeps all along its lineage: the file name without its index and its method."""
+    import re
+    stem = re.sub(r"^\d{4}_", "", Path(path).stem)
+    for method in METHODS:
+        if stem.endswith("_" + method):
+            return stem[:-len(method) - 1]
+    return stem
+
+
+def _file(folder, index, parent_path, method, suffix):
+    """folder / index_name_method.suffix, directly in the folder."""
+    return Path(folder) / f"{index:04d}_{_name(parent_path)}_{method}{suffix}"
+
+
+# ---------------------------------------------------------------- reading structures
+
+def _parse(file):
+    from Bio.PDB import MMCIFParser, PDBParser
+    parser = MMCIFParser(QUIET=True) if str(file).endswith(".cif") else PDBParser(QUIET=True)
+    return parser.get_structure("s", str(file))[0]
+
+
+def _sequence(file):
+    from Bio.SeqUtils import seq1
+    chain = max(_parse(file), key=len)              # the protein, not the ligand
+    return "".join(seq1(r.get_resname()) for r in chain if r.id[0] == " ")
+
+
+def _geometry(file, motif):
+    """Distance from O1 of equilenin to the Tyr OH and to the closest Asp oxygen of the motif."""
+    out = {"d_tyr_O1": np.nan, "d_asp_O1": np.nan}
+    try:
+        model = _parse(file)
+        o1 = next(a for a in model.get_atoms()
+                  if a.get_parent().get_resname() == "EQU" and a.get_name() == "O1")
+        chain = max(model, key=len)
+        res = [r for r in chain if r.id[0] == " " and r.id[1] in (motif or [])]
+        tyr = [r["OH"] - o1 for r in res if r.get_resname() == "TYR" and "OH" in r]
+        asp = [a - o1 for r in res if r.get_resname() in ("ASP", "ASH")
+               for a in r if a.get_name() in ("OD1", "OD2")]
+        if tyr: out["d_tyr_O1"] = round(float(min(tyr)), 2)
+        if asp: out["d_asp_O1"] = round(float(min(asp)), 2)
+    except Exception:
+        pass
+    return out
+
+
+def _as_pdb(file, folder):
+    """Rosetta and LigandMPNN read PDB. A CIF is converted once into folder; a PDB is used as it is."""
+    from Bio.PDB import MMCIFParser, PDBIO
+    file = Path(file)
+    if file.suffix == ".pdb":
+        return file
+    folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
+    pdb = folder / f"{file.stem}.pdb"
+    if not pdb.exists():
+        structure = MMCIFParser(QUIET=True).get_structure("s", str(file))
+        for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are one letter
+            chain.id = letter
+        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
+    return pdb
+
+
+# ---------------------------------------------------------------- 1. backbones
+
+def load_backbones(folder="backbones", source=DAY7, max_insertion=0.5, max_breaks=0):
+    """Copy wild-type KSI (design 0) and yesterday's surviving backbones into folder as CIF files
+    and add one row for each. Returns DESIGNS.
+
+    Survivors are the backbones that reproduced the theozyme (insertion RMSD below max_insertion)
+    and have a clean chain (at most max_breaks chain breaks), as on Day 7. They come from the
+    rfd3_out folder of Day 7, and nowhere else. The catalytic residues come out of the
+    ``diffused_index_map`` in each score file. Once the table holds them, calling it again does nothing.
+    """
+    import gzip, json
+
+    if len(DESIGNS[DESIGNS["tool"].isin(["wildtype", "rfdiffusion3"])]):    # once is enough
+        print("already loaded, nothing to do")
+        return DESIGNS
+
+    out = _folder(folder)
+    source = Path(source)
+
+    cifs = sorted(source.rglob("*.cif.gz")) if source.exists() else []
+    if not cifs:
+        raise FileNotFoundError(
+            f"No backbones found in {source}.\n"
+            f"Go back to Day 7, run RFdiffusion3 there (the cell that writes rfd3_out) "
+            f"and come back when it has finished.")
+
+    # the wild type first, as design 0, so everything can be compared with it
+    wt = INPUT / "Structures" / "ksi_holo_model_0.cif"       # Boltz-2 model of KSI with equilenin
+    cif = out / "0000_ksi_wildtype.cif"
+    shutil.copy(wt, cif)
+    _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
+    print(f"wild-type KSI added as design 0, from {wt}")
+
+    reports = {src: json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text()) for src in cifs}
+    # a metric RFdiffusion3 could not compute is left out of the file, so missing counts as bad
+    survivors = [src for src in cifs
+                 if reports[src]["metrics"].get("insertion_rmsd", 99) < max_insertion
+                 and reports[src]["metrics"].get("n_chainbreaks", 99) <= max_breaks]
+    print(f"{len(survivors)} of {len(cifs)} backbones from {source} survive "
+          f"(insertion RMSD below {max_insertion} A, at most {max_breaks} chain breaks)")
+    if not survivors:
+        raise RuntimeError("No backbone survived. Go back to Day 7 and generate more, "
+                           "or call load_backbones with a looser max_insertion.")
+
+    for src in survivors:
+        index = _next_index()
+        cif = out / f"{index:04d}_{src.name.replace('.cif.gz', '')}_rfdiffusion3.cif"
+        with gzip.open(src, "rb") as f_in, open(cif, "wb") as f_out:      # unzip
+            shutil.copyfileobj(f_in, f_out)
+
+        report = reports[src]
+        motif = sorted(int("".join(c for c in str(p) if c.isdigit()))     # "A57" or 57, either way
+                       for p in report["diffused_index_map"].values())
+        m = report["metrics"]
+        _record(index, -1, "rfdiffusion3", cif, motif, settings=f"source={src}",
+                insertion_rmsd=m.get("insertion_rmsd", np.nan),
+                n_chainbreaks=m.get("n_chainbreaks", np.nan),
+                ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
+                non_loop_fraction=m.get("non_loop_fraction", np.nan))
+
+    print(f"{len(survivors)} backbones added as designs 1 to {_next_index() - 1}")
+    return DESIGNS
+
+
+# ---------------------------------------------------------------- 2. LigandMPNN
+
+def run_ligandmpnn(file, motif, folder, n_sequences=8, temperature=0.1):
+    """Design sequences onto a structure, holding the motif. One design per sequence. Returns DESIGNS."""
+    import subprocess, sys
+
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
+
+    pdb = _as_pdb(path, WORK / "converted")           # LigandMPNN reads PDB
+    chain = max(_parse(pdb), key=len).id
     # both checkpoints are named in full, for the reason given on Day 5
     cmd = [sys.executable, str(MPNN_DIR / "run.py"), "--model_type", "ligand_mpnn",
            "--checkpoint_ligand_mpnn", str(MPNN_PARAMS / "ligandmpnn_v_32_010_25.pt"),
            "--checkpoint_path_sc",     str(MPNN_PARAMS / "ligandmpnn_sc_v_32_002_16.pt"),
-           "--pdb_path", str(input_file), "--out_folder", str(out),
+           "--pdb_path", str(pdb), "--out_folder", str(out),
            "--batch_size", str(n_sequences), "--number_of_batches", "1",
            "--temperature", str(temperature), "--seed", "37",
-           "--pack_side_chains", "1", "--number_of_packs_per_design", "1",
-           "--redesigned_residues", " ".join(f"{chain}{i}" for i in open_positions)]
+           "--pack_side_chains", "1", "--number_of_packs_per_design", "1"]
+    if motif:                                       # an empty motif holds nothing
+        cmd += ["--fixed_residues", " ".join(f"{chain}{i}" for i in motif)]
 
-    t0  = time.time()
+    t0 = time.time()
     run = subprocess.run(cmd, capture_output=True, text=True)
-    print(f"finished in {time.time()-t0:.0f} s")
-
+    seconds = time.time() - t0
     if run.returncode != 0:
         print(run.stderr[-2000:])
-        return None
+        raise RuntimeError("LigandMPNN failed, see the output above")
 
-    # ---- keep the most confident sequence ----
     designs = []
-    for block in (out / "seqs" / f"{Path(input_file).stem}.fa").read_text().split(">")[1:]:
+    for block in (out / "seqs" / f"{pdb.stem}.fa").read_text().split(">")[1:]:
         head, body = block.split("\n", 1)
         fields = dict(p.split("=", 1) for p in head.split(", ") if "=" in p)
-        if "id" in fields:                      # the input sequence has no id, skip it
-            designs.append((float(fields["overall_confidence"]), fields["id"], "".join(body.split())))
+        if "id" in fields:                          # the input sequence has no id, skip it
+            designs.append((int(fields["id"]), float(fields["overall_confidence"]), "".join(body.split())))
+    if not designs:
+        raise RuntimeError(f"LigandMPNN wrote no sequences into {out / 'seqs'}. "
+                           f"Look at the output above for what went wrong.")
 
-    conf, number, seq = max(designs)
-    packed = sorted((out / "packed").glob(f"*_{number}_*.pdb"))
-    structure = packed[0] if packed else None
+    made = []
+    for number, conf, seq in sorted(designs):
+        # anchored to this structure's own name, or a name holding _0_ would match
+        packed = sorted((out / "packed").glob(f"{pdb.stem}*_{number}_*.pdb"))
+        index = _next_index()
+        new = None
+        if packed:
+            new = _file(out, index, path, "ligandmpnn", ".pdb")
+            shutil.copy(packed[0], new)
+        _record(index, parent, "ligandmpnn", new, motif, structure=bool(new), sequence=seq,
+                mpnn_confidence=round(conf, 4), time_s=round(seconds / len(designs), 1),
+                settings=f"n_sequences={n_sequences}, temperature={temperature}")
+        made.append(index)
 
-    if structure:
-        MOTIF[structure.name] = catalytic       # same numbering, so the motif carries over
+    if not any(DESIGNS.loc[i, "file"] for i in made):
+        raise RuntimeError(f"LigandMPNN wrote sequences but no packed structures into "
+                           f"{out / 'packed'}, so there is nothing to design on next.")
 
-    print(f"{len(designs)} sequences, best confidence {conf:.3f}, {len(seq)} residues")
-    print(f"packed structure {structure}")
-    return structure
+    print(f"{len(made)} designs added, {made[0]} to {made[-1]}, in {seconds:.0f} s")
+    best = DESIGNS.loc[made, "mpnn_confidence"].idxmax()
+    print(f"most confident is design {best}, {DESIGNS.loc[best, 'file']}")
+    return DESIGNS
 
 
-def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
-    """Design a sequence with Rosetta FastDesign. Returns the designed structure."""
-    import time
-    import pyrosetta
-    from pyrosetta.rosetta.core.kinematics import MoveMap
+# ---------------------------------------------------------------- 3. Rosetta
+
+_ROSETTA = {}
+
+
+def _rosetta():
+    """Start Rosetta once, the first time a Rosetta tool is called."""
+    if not _ROSETTA:
+        import pyrosetta
+        from pyrosetta.rosetta.core.kinematics import MoveMap
+        pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
+                       f"{INPUT / 'Parameters' / 'ASH.params'} "
+                       "-ex1 -ex2aro -use_input_sc -gen_potential -mute all")
+        movemap = MoveMap(); movemap.set_bb(True); movemap.set_chi(True); movemap.set_jump(True)
+        _ROSETTA.update(pyrosetta=pyrosetta, movemap=movemap,
+                        scorefxn=pyrosetta.create_score_function("ref2015"))
+    return _ROSETTA["pyrosetta"], _ROSETTA["scorefxn"], _ROSETTA["movemap"]
+
+
+def _pose_numbers(pose, residues):
+    """PDB residue numbers to Rosetta pose numbers, which differ when a structure does not start at 1."""
+    info = pose.pdb_info()
+    if info is None:
+        return [int(i) for i in residues]
+    numbers = []
+    for i in residues:
+        hits = [n for n in range(1, pose.total_residue() + 1) if info.number(n) == int(i)]
+        if not hits:
+            raise ValueError(f"residue {i} is not in this structure, so it cannot be held fixed. "
+                             f"Use the residue numbers you see in PyMOL.")
+        numbers.append(hits[0])
+    return numbers
+
+
+def _energies(pose, scorefxn):
+    total = scorefxn(pose)
+    return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
+
+
+def run_fastdesign(file, motif, folder, cycles=1):
+    """Design a sequence with Rosetta FastDesign, holding the motif. Returns DESIGNS."""
+    pyrosetta, scorefxn, movemap = _rosetta()
     from pyrosetta.rosetta.core.select.residue_selector import ResidueIndexSelector, OrResidueSelector
     from pyrosetta.rosetta.core.pack.task import TaskFactory
     from pyrosetta.rosetta.core.pack.task.operation import (
         OperateOnResidueSubset, PreventRepackingRLT, IncludeCurrent)
     from pyrosetta.rosetta.protocols.denovo_design.movers import FastDesign
 
-    # Rosetta starts here rather than once for the whole notebook, as on Days 3 and 4
-    pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
-                   f"{INPUT / 'Parameters' / 'ASH.params'} "
-                   "-ex1 -ex2aro -use_input_sc -gen_potential -mute all")
-    scorefxn = pyrosetta.create_score_function("ref2015")
-    movemap  = MoveMap(); movemap.set_bb(True); movemap.set_chi(True); movemap.set_jump(True)
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
 
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    tag = out.name
-    catalytic = motif_of(input_file) if catalytic is None else catalytic
-
-    pose = pyrosetta.pose_from_pdb(str(input_file))
-    LIG  = pose.total_residue()                 # the ligand is the last residue
-    fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, catalytic))),
-                              ResidueIndexSelector(str(LIG)))
-
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
+    LIG  = pose.total_residue()                     # the ligand is the last residue
+    fixed = ResidueIndexSelector(str(LIG))          # the ligand always stays
+    if motif:
+        held = _pose_numbers(pose, motif)
+        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, held))), fixed)
     tf = TaskFactory()
     tf.push_back(IncludeCurrent())
     tf.push_back(OperateOnResidueSubset(PreventRepackingRLT(), fixed))
@@ -197,78 +410,52 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
 
     t0 = time.time()
     fd.apply(pose)
-    print(f"finished in {time.time()-t0:.0f} s")
+    seconds = time.time() - t0
 
-    designed = out / f"{tag}.pdb"
+    index = _next_index()
+    designed = _file(out, index, path, "fastdesign", ".pdb")
     pose.dump_pdb(str(designed))
-    binding = scorefxn(pose) - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
+    total, binding = _energies(pose, scorefxn)
 
-    MOTIF[designed.name] = catalytic            # same numbering, so the motif carries over
-
-    print(f"score {scorefxn(pose):.1f} REU, binding {binding:.1f} REU, written to {designed}")
-    return designed
-
-
-def run_fastrelax(input_file, output_folder, cycles=1):
-    """Settle a structure into the Rosetta force field without changing its sequence."""
-    import time
-    import pyrosetta
-    from pyrosetta.rosetta.core.kinematics import MoveMap
-    from pyrosetta.rosetta.protocols.relax import FastRelax
-
-    pyrosetta.init(f"-extra_res_fa {INPUT / 'Parameters' / 'EQU.params'} "
-                   f"{INPUT / 'Parameters' / 'ASH.params'} "
-                   "-ex1 -ex2aro -use_input_sc -gen_potential -mute all")
-    scorefxn = pyrosetta.create_score_function("ref2015")
-    movemap  = MoveMap(); movemap.set_bb(True); movemap.set_chi(True); movemap.set_jump(True)
-
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    tag = out.name
-
-    def energies(p):
-        return scorefxn(p), scorefxn(p) - scorefxn(p.split_by_chain(1)) - scorefxn(p.split_by_chain(2))
-
-    pose = pyrosetta.pose_from_pdb(str(input_file))
-    before_total, before_binding = energies(pose)
-
-    relax = FastRelax(scorefxn, cycles)
-    relax.set_movemap(movemap)
-
-    t0 = time.time()
-    relax.apply(pose)
-    print(f"finished in {time.time()-t0:.0f} s")
-
-    after_total, after_binding = energies(pose)
-    relaxed = out / f"{tag}.pdb"
-    pose.dump_pdb(str(relaxed))
-
-    if Path(input_file).name in MOTIF:          # relax changes no numbering
-        MOTIF[relaxed.name] = MOTIF[Path(input_file).name]
-
-    print(f"  total   {before_total:9.1f} -> {after_total:9.1f} REU")
-    print(f"  binding {before_binding:9.1f} -> {after_binding:9.1f} REU")
-    print(f"  written to {relaxed}")
-    return relaxed
+    _record(index, parent, "fastdesign", designed, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
+    print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, "
+          f"in {seconds:.0f} s, written to {designed}")
+    return DESIGNS
 
 
-def run_boltz2(input_file, output_folder, diffusion_samples=1):
-    """Fold the sequence of a structure back up with Boltz-2. Returns the predicted structure."""
-    import subprocess, time, os, json
-    from Bio.PDB import MMCIFParser, PDBParser
-    from Bio.SeqUtils import seq1
+def run_score(file, motif):
+    """Score a structure with Rosetta, as on Day 3. Adds a row, writes no structure. Returns DESIGNS."""
+    pyrosetta, scorefxn, _ = _rosetta()
 
-    CONDA     = os.environ.get("CONDA_EXE", "conda")
-    BOLTZ_ENV = "boltz"
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
 
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    tag = out.name
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
+    total, binding = _energies(pose, scorefxn)
 
-    # read the sequence out of the structure, longest chain, protein residues only
-    parser = MMCIFParser(QUIET=True) if str(input_file).endswith(".cif") else PDBParser(QUIET=True)
-    chain  = max(parser.get_structure("s", input_file)[0], key=len)
-    sequence = "".join(seq1(r.get_resname()) for r in chain if r.id[0] == " ")
+    index = _next_index()
+    _record(index, parent, "score", path, motif,
+            total_score=round(total, 1), binding=round(binding, 1))
+    print(f"design {index}: {path.name} scores {total:.1f} REU, binding {binding:.1f} REU")
+    return DESIGNS
 
-    name = f"pred_{tag}"
+
+# ---------------------------------------------------------------- 4. Boltz-2
+
+def run_boltz2(file, motif, folder):
+    """Fold the sequence of a structure back up with Boltz-2. Returns DESIGNS."""
+    import json, subprocess
+    from Bio.PDB import Superimposer
+
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
+
+    sequence = _sequence(path)
+    name = f"pred_{out.name}"
     yaml = out / f"{name}.yaml"
     yaml.write_text(f"""version: 1
 sequences:
@@ -280,102 +467,35 @@ sequences:
       ccd: EQU
 """)
 
-    cmd = (f"{CONDA} run -n {BOLTZ_ENV} --no-capture-output boltz predict {yaml} "
-           f"--out_dir {out} --use_msa_server --diffusion_samples {diffusion_samples} --no_kernels")
+    cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {BOLTZ_ENV} --no-capture-output "
+           f"boltz predict {yaml} --out_dir {out} --use_msa_server "
+           f"--diffusion_samples 1 --no_kernels")
 
     t0 = time.time()
-    subprocess.run(cmd.split())
-    print(f"finished in {time.time()-t0:.0f} s")
+    run = subprocess.run(cmd.split(), capture_output=True, text=True)
+    seconds = time.time() - t0
+    if run.returncode != 0:
+        print(run.stderr[-2000:])
+        raise RuntimeError("Boltz-2 failed, see the output above")
 
     prediction = out / f"boltz_results_{name}" / "predictions" / name
     conf = json.loads((prediction / f"confidence_{name}_model_0.json").read_text())
 
-    print(f"pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   pTM {conf['ptm']:.3f}")
-    return prediction / f"{name}_model_0.cif"
+    index = _next_index()
+    model = _file(out, index, path, "boltz2", ".cif")
+    shutil.copy(prediction / f"{name}_model_0.cif", model)
 
+    # how far the prediction is from the structure it was designed as, on the C-alpha atoms
+    rmsd = np.nan
+    a = [r["CA"] for r in max(_parse(path), key=len) if r.id[0] == " " and "CA" in r]
+    b = [r["CA"] for r in max(_parse(model), key=len) if r.id[0] == " " and "CA" in r]
+    if len(a) == len(b):
+        sup = Superimposer(); sup.set_atoms(a, b); rmsd = round(float(sup.rms), 2)
 
-def run_openmm(input_file, output_folder, ash_residue=None, prod_ns=5, heat_ps=100, save_ps=10):
-    """Simulate a design in water, as on Day 6. Returns the water-free trajectory."""
-    import time
-    import numpy as np
-    import openmm
-    import openmm.app as app
-    from openmm import unit
-    import mdtraj as mdt
-    from Bio.PDB import MMCIFParser, PDBParser, PDBIO
-    from Bio.PDB.Atom import Atom
-
-    # the force field, as on Day 6
-    PARAMS = INPUT / "Parameters"
-    app.Topology.loadBondDefinitions(str(PARAMS / "EQU_residue.xml"))
-    app.Modeller.loadHydrogenDefinitions(str(PARAMS / "EQU_residue.xml"))
-    forcefield = app.ForceField("amber14-all.xml", "amber14/tip3p.xml", str(PARAMS / "EQU.xml"))
-
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
-    TRAJECTORIES.mkdir(parents=True, exist_ok=True)
-    tag = out.name
-
-    # ---- build the model, as in Day 6 section 1 ----
-    parser = MMCIFParser(QUIET=True) if str(input_file).endswith(".cif") else PDBParser(QUIET=True)
-    structure = parser.get_structure(tag, input_file)
-    chain = max(structure[0], key=len)                  # the protein chain, not the ligand
-
-    last = list(chain)[-1]                              # OXT, which Boltz-2 leaves off
-    if not last.has_id("OXT"):
-        C, O, CA = last["C"].coord, last["O"].coord, last["CA"].coord
-        direction = (C - CA) / np.linalg.norm(C - CA) + (C - O) / np.linalg.norm(C - O)
-        last.add(Atom("OXT", C + 1.25 * direction / np.linalg.norm(direction), 0.0, 1.0, " ", " OXT", 0, "O"))
-
-    io = PDBIO(); io.set_structure(structure); io.save(str(out / "start.pdb"))
-
-    pdb = app.PDBFile(str(out / "start.pdb"))
-    modeller = app.Modeller(pdb.topology, pdb.positions)
-
-    variants = [None] * modeller.topology.getNumResidues()
-    if ash_residue:
-        variants[ash_residue - 1] = "ASH"               # Python counts from 0
-    modeller.addHydrogens(forcefield, pH=7.0, variants=variants)
-    modeller.addSolvent(forcefield, model="tip3p", padding=1.0*unit.nanometer, ionicStrength=0.15*unit.molar)
-    app.PDBFile.writeFile(modeller.topology, modeller.positions, str(out / "solvated.pdb"))
-    print(f"{modeller.topology.getNumAtoms()} atoms in the box")
-
-    # ---- minimize, heat and run, as in Day 6 section 2 ----
-    system = forcefield.createSystem(modeller.topology, nonbondedMethod=app.PME,
-                                     nonbondedCutoff=1.0*unit.nanometer,
-                                     constraints=app.HBonds, hydrogenMass=1.5*unit.amu)
-    system.addForce(openmm.MonteCarloBarostat(1*unit.bar, 300*unit.kelvin))
-
-    integrator = openmm.LangevinMiddleIntegrator(300*unit.kelvin, 1/unit.picosecond, 0.004*unit.picoseconds)
-    simulation = app.Simulation(modeller.topology, system, integrator)
-    simulation.context.setPositions(modeller.positions)
-    print("Running on:", simulation.context.getPlatform().getName())
-
-    simulation.minimizeEnergy()
-
-    simulation.context.setVelocitiesToTemperature(10*unit.kelvin)
-    simulation.reporters.append(app.StateDataReporter(str(out / "heating.csv"), 250, time=True,
-                                potentialEnergy=True, temperature=True, density=True, speed=True))
-    t0 = time.time()
-    simulation.step(int(heat_ps / 0.004))               # 4 fs per step
-    print(f"heating finished in {time.time()-t0:.0f} s")
-    simulation.reporters.clear()
-
-    state = simulation.context.getState(getPositions=True)
-    app.PDBFile.writeFile(simulation.topology, state.getPositions(), str(out / "system.pdb"))
-
-    every = int(save_ps / 0.004)
-    simulation.reporters.append(app.DCDReporter(str(out / "trajectory.dcd"), every))
-    simulation.reporters.append(app.StateDataReporter(str(out / "production.csv"), every, time=True,
-                                potentialEnergy=True, temperature=True, density=True, speed=True))
-    t0 = time.time()
-    simulation.step(int(prod_ns * 1000 / 0.004))
-    print(f"production finished in {(time.time()-t0)/60:.0f} min")
-    simulation.reporters.clear()
-
-    # one water-free file holding every frame, which PyMOL opens directly
-    frames = mdt.load(str(out / "trajectory.dcd"), top=str(out / "system.pdb"))
-    trajectory = TRAJECTORIES / f"{tag}.pdb"
-    frames.atom_slice(frames.topology.select("protein or resname EQU")).save_pdb(str(trajectory))
-
-    print(f"trajectory in {trajectory}")
-    return trajectory
+    _record(index, parent, "boltz2", model, motif, time_s=round(seconds, 1),
+            plddt=round(conf["complex_plddt"], 3), ptm=round(conf["ptm"], 3),
+            iptm=round(conf["iptm"], 3), ca_rmsd_to_parent=rmsd)
+    print(f"design {index}: pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   "
+          f"pTM {conf['ptm']:.3f}   C-alpha RMSD to the design {rmsd} A")
+    print(f"written to {model}")
+    return DESIGNS

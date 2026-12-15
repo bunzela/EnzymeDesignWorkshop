@@ -317,58 +317,8 @@ run_rfd3(spec=alt_file, output_folder=alt_out, n_designs=N_DESIGNS)"""),
 # Day 8 - the toolbox for the campaign
 # --------------------------------------------------------------------------
 
-DAY8 = [
-    ("BACKBONES = sorted((INPUT / \"Backbones\").glob(\"*.pdb\"))", "edit", [
-        ("import subprocess, time, os, json, csv, warnings\n",
-         "import subprocess, time, os, json, csv, warnings\nfrom workshop import run_boltz, run_mpnn\n"),
-        ("""
-# LigandMPNN, as on Day 5. An instructor confirms these.
-MPNN_ENV = "ligandmpnn"
-MPNN_DIR = Path("/opt/LigandMPNN")
-
-BACKBONES""",
-         """
-BACKBONES"""),
-    ]),
-    ("It loads everything the toolbox needs", "whole",
-     "Run this as is. It loads everything the toolbox needs, which is Rosetta in this kernel and "
-     "LigandMPNN and Boltz-2 as separate programs, and it creates the empty log that section 4 fills.\n\n"
-     "Nothing here fixes the catalytic positions, because those depend on the backbone and section 1 works them out."),
-    ("TAG    = \"mpnn_1\"", "edit", [
-        ("""cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n {MPNN_ENV} --no-capture-output "
-       f"python {MPNN_DIR / 'run.py'} --model_type ligand_mpnn "
-       f"--pdb_path {SOURCE} --out_folder {out} "
-       f"--batch_size {N_SEQ} --number_of_batches 1 "
-       f"--temperature {TEMP} --seed 37 "
-       f"--pack_side_chains 1 --number_of_packs_per_design 1").split()
-cmd += ["--redesigned_residues", " ".join(f"{chain}{i}" for i in openp)]
-
-t0  = time.time()
-res = subprocess.run(cmd, capture_output=True, text=True)
-print(f"finished in {time.time()-t0:.0f} s")
-if res.returncode != 0:
-    print(res.stderr[-2000:])""",
-         """run_mpnn(pdb=SOURCE, output_folder=out,
-         batch_size=N_SEQ, temperature=TEMP,
-         redesigned_residues=" ".join(f"{chain}{i}" for i in openp))"""),
-    ]),
-    ("PREDICT = \"mpnn_1\"", "edit", [
-        ("""out_dir = WORK / f"out_{name}"
-out_dir.mkdir(exist_ok=True, parents=True)
-cmd = (f"{os.environ.get('CONDA_EXE', 'conda')} run -n boltz --no-capture-output "
-       f"boltz predict {yaml} --use_msa_server --out_dir {out_dir} --diffusion_samples 1")
-
-t0 = time.time()
-subprocess.run(cmd.split(), capture_output=True, text=True)
-print(f"finished in {time.time()-t0:.0f} s")""",
-         """out_dir = WORK / f"out_{name}"
-
-run_boltz(yaml=yaml, output_folder=out_dir)"""),
-    ]),
-    ("We need the GPUs this evening for your designs.", "edit", [
-        ("We need the GPUs this evening for your designs.", "We need the GPU time this evening for your designs."),
-    ]),
-]
+DAY8 = []       # the notebooks are the same; what differs is design_tools_MPI.py against
+                # design_tools_UMR.py, and the toolbox swap below is global
 
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL", DAY1),
@@ -426,6 +376,12 @@ def build(stem, ops):
         if cell["cell_type"] == "code":
             ast.parse(s)
         cell["source"] = s.splitlines(keepends=True)
+    # Day 8 keeps its plumbing in a toolbox beside the notebook, one per cohort
+    for c in nb["cells"]:
+        text = "".join(c["source"])
+        if "design_tools_MPI" in text:
+            c["source"] = text.replace("design_tools_MPI", "design_tools_UMR").splitlines(keepends=True)
+
     add_shell_line(next(c for c in nb["cells"] if c["cell_type"] == "code"))
     # the RAVEN warning is about the cluster, so it has no place in a UMR notebook
     nb["cells"] = [c for c in nb["cells"] if "please run on RAVEN" not in "".join(c["source"])]
@@ -434,7 +390,7 @@ def build(stem, ops):
         if c["cell_type"] != "code":
             continue
         s = "".join(c["source"])
-        for bad in ("CONDA_EXE", "MPNN_ENV", "MPNN_DIR", "RFD3_ENV", "/opt/"):
+        for bad in ("CONDA_EXE", "MPNN_ENV", "MPNN_DIR", "RFD3_ENV", "/opt/", "design_tools_MPI"):
             if bad in s:
                 sys.exit(f"{dst}: {bad} is still in a code cell:\n{s[:300]}")
     Path(dst).write_text(json.dumps(nb, indent=1, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))

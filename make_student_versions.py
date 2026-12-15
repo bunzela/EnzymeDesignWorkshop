@@ -447,6 +447,11 @@ DAY7 = {
 }
 
 
+# Day 8 is the campaign: it hands the students a toolbox rather than exercises, so it has
+# no TODO cells. Its student version is the solutions notebook without the instructor test.
+DAY8 = {}
+
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL_MPI_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_MPI.ipynb", DAY1),
     ("Day1_Introduction_to_Python_and_PyMOL_UMR_solutions.ipynb", "Day1_Introduction_to_Python_and_PyMOL_UMR.ipynb", DAY1),
@@ -462,7 +467,22 @@ BUILDS = [
     ("Day6_Enzyme_dynamics_UMR_solutions.ipynb",                 "Day6_Enzyme_dynamics_UMR.ipynb",                 DAY6),
     ("Day7_De_novo_backbone_design_MPI_solutions.ipynb",         "Day7_De_novo_backbone_design_MPI.ipynb",         DAY7),
     ("Day7_De_novo_backbone_design_UMR_solutions.ipynb",         "Day7_De_novo_backbone_design_UMR.ipynb",         DAY7),
+    ("Day8_Campaign_initial_design_MPI_solutions.ipynb",         "Day8_Campaign_initial_design_MPI.ipynb",         DAY8),
+    ("Day8_Campaign_initial_design_UMR_solutions.ipynb",         "Day8_Campaign_initial_design_UMR.ipynb",         DAY8),
 ]
+
+
+INSTRUCTOR = "## INSTRUCTOR TEST"
+
+
+def drop_instructor_section(nb):
+    """Everything from the instructor heading to the end of the notebook is ours, not the students'."""
+    heads = [i for i, c in enumerate(nb["cells"]) if "".join(c["source"]).startswith(INSTRUCTOR)]
+    if len(heads) > 1:
+        sys.exit(f"{len(heads)} instructor sections, expected at most 1")
+    if heads:
+        del nb["cells"][heads[0]:]
+    return len(heads)
 
 
 def build(src, dst, spec):
@@ -481,9 +501,12 @@ def build(src, dst, spec):
             s = s.replace(old, new)
         ast.parse(s)                                    # the student cell must still be valid Python
         c["source"] = s.splitlines(keepends=True)
+    cut = drop_instructor_section(nb)
     for c in nb["cells"]:
         if c["cell_type"] == "code":
             c["outputs"], c["execution_count"] = [], None
+    if cut:
+        print(f"{dst}: instructor test section removed")
     Path(dst).write_text(json.dumps(nb, indent=1, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))
     print(f"{dst}: {len(todo)} exercises blanked")
 

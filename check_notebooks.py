@@ -2,7 +2,8 @@
 import ast, builtins, json, re, sys, glob
 from pathlib import Path
 
-BUILTIN = set(dir(builtins)) | {"__file__", "_", "get_ipython", "In", "Out", "exit", "quit"}
+# display is IPython's, so a notebook has it without importing anything
+BUILTIN = set(dir(builtins)) | {"__file__", "_", "get_ipython", "In", "Out", "exit", "quit", "display"}
 problems = []
 def bad(f, msg): problems.append(f"{f}: {msg}")
 
