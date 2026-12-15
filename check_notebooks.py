@@ -103,7 +103,8 @@ def check(f):
             s = "".join(c["source"])
             if 'os.environ["SHELL"]' in s and i != setup_i:
                 bad(f, f"cell {i} sets SHELL outside the setup cell")
-            if "workshop import" in s or "run_boltz" in s or "run_mpnn" in s or "run_rfd3" in s or "run_min_md" in s:
+            # whole words only: Day 8's own run_boltz2 is not the cloud helper run_boltz
+            if "workshop import" in s or re.search(r"\b(run_boltz|run_mpnn|run_rfd3|run_min_md)\b", s):
                 bad(f, f"cell {i} uses a cloud helper in an MPI notebook")
 
 for f in sorted(glob.glob("Day*.ipynb")) + ["Update_Workshop_Material.ipynb"]:
