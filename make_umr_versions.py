@@ -378,7 +378,6 @@ BUILDS = [
     ("Day6_Enzyme_dynamics", DAY6),
     ("Day7_De_novo_backbone_design", DAY7),
     ("Day8_Campaign_initial_design", DAY8),
-    ("Day9_Campaign_analysis", []),
 ]
 
 
