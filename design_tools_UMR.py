@@ -36,7 +36,9 @@ WORK.mkdir(exist_ok=True)
 DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
 DESIGNS_FILE = WORK / "designs.csv"
 
-METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettascore", "boltz2")
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettarelax",
+           "rosettaminimize", "boltz2")
+BANNER  = 122       # every banner is this wide, so the output lines up
 
 # ---------------------------------------------------------------- the table
 
@@ -147,8 +149,8 @@ def _short(path):
 
 def _banner(what):
     """Say which tool is starting and what it was given, in a line you cannot miss."""
-    line = f"=== Running {what} ==="
-    print("=" * len(line), line, "=" * len(line), sep="\n")
+    line = f"=== Running {what} "
+    print("=" * BANNER, line.ljust(BANNER, "="), "=" * BANNER, sep="\n")
 
 
 def _name(path):
@@ -448,7 +450,7 @@ def run_rosettadesign(file, motif, folder, cycles=1):
     motif = _motif(motif)
     parent = _parent(path)
     out = _folder(folder)
-    _banner(f"Rosetta FastDesign based on design {_short(path)}")
+    _banner(f"RosettaDesign based on design {_short(path)}")
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
@@ -481,8 +483,8 @@ def run_rosettadesign(file, motif, folder, cycles=1):
     return DESIGNS
 
 
-def run_rosettascore(file, motif, cycles=1):
-    """Settle a structure into the Rosetta force field and score it, as on Day 3. Returns DESIGNS.
+def run_rosettarelax(file, motif, cycles=1):
+    """Settle a structure into the Rosetta force field with FastRelax, as on Day 3. Returns DESIGNS.
 
     Rosetta has never seen a Boltz-2 prediction, so scoring one as it comes mostly measures that.
     One relax cycle settles it first. cycles=0 scores the structure exactly as it is, and more
@@ -496,7 +498,7 @@ def run_rosettascore(file, motif, cycles=1):
     path = _structure(file)
     motif = _motif(motif)
     parent = _parent(path)
-    _banner(f"Rosetta relax and score based on design {_short(path)}")
+    _banner(f"RosettaRelax based on design {_short(path)}")
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     was_total, was_binding = _energies(pose, scorefxn)
@@ -510,14 +512,52 @@ def run_rosettascore(file, motif, cycles=1):
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
-    scored = _file(path.parent, index, path, "rosettascore", ".pdb")
+    scored = _file(path.parent, index, path, "rosettarelax", ".pdb")
     pose.dump_pdb(str(scored))
 
-    _record(index, parent, "rosettascore", scored, motif, time_s=round(seconds, 1),
+    _record(index, parent, "rosettarelax", scored, motif, time_s=round(seconds, 1),
             total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
     print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
           f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
     print(f"written to {_short(scored)}")
+    return DESIGNS
+
+
+def run_rosettaminimize(file, motif):
+    """Minimize a structure in the Rosetta force field and score it, as on Day 7. Returns DESIGNS.
+
+    Minimizing only slides the atoms downhill: no side chain is repacked and the sequence does
+    not change, so it is far quicker than a relax and moves the structure far less. Use it to
+    take the worst of a clash out before scoring; use run_rosettarelax when you want the
+    structure properly settled.
+
+    The minimized structure is written beside the one it came from.
+    """
+    pyrosetta, scorefxn, movemap = _rosetta()
+    from pyrosetta.rosetta.protocols.minimization_packing import MinMover
+
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    _banner(f"RosettaMinimize based on design {_short(path)}")
+
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
+    was_total, was_binding = _energies(pose, scorefxn)
+
+    t0 = time.time()
+    MinMover(movemap, scorefxn, "lbfgs_armijo_nonmonotone", 0.001, True).apply(pose)
+    seconds = time.time() - t0
+    total, binding = _energies(pose, scorefxn)
+
+    index = _next_index()
+    minimized = _file(path.parent, index, path, "rosettaminimize", ".pdb")
+    pose.dump_pdb(str(minimized))
+
+    _record(index, parent, "rosettaminimize", minimized, motif, time_s=round(seconds, 1),
+            total_score=round(total, 1), binding=round(binding, 1))
+    print(f"design {index}: total {was_total:.1f} -> {total:.1f} REU, "
+          f"binding {was_binding:.1f} -> {binding:.1f} REU, in {seconds:.0f} s")
+    print(f"written to {_short(minimized)}")
     return DESIGNS
 
 
