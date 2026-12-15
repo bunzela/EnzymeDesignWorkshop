@@ -4,8 +4,8 @@ Every tool is called the same way:
 
     run_something(input_file, output_folder)
 
-``input_file`` is the path of the structure to work on, a PDB or a CIF from the ``file`` column of DESIGNS,
-``output_folder`` a new folder to write into. Each tool prints what it measured,
+``input_file`` says which structure to work on: the ``index`` of a design in DESIGNS, such as 3,
+or the path of a PDB or CIF file. ``output_folder`` is a new folder to write into. Each tool prints what it measured,
 adds its results to the table ``DESIGNS`` and returns the file it made.
 
 DESIGNS has one row per structure a tool produced. A structure that goes through
@@ -93,10 +93,20 @@ def _record(index, parent_index, tool, file, motif, structure=True, **fields):
 
 
 def _lookup(structure):
-    """The row a structure belongs to: (index, path, motif), with -1 and None if it is not in the table."""
+    """The row a structure belongs to: (index, path, motif), with -1 and None if it is not in the table.
+
+    ``structure`` is an index from the table, such as 3, or the path of a file.
+    """
+    if isinstance(structure, (int, np.integer)):            # an index, so the table knows the file
+        row = DESIGNS[DESIGNS["index"] == int(structure)]
+        if row.empty or not row.iloc[-1]["file"]:
+            raise KeyError(f"there is no design {structure} with a structure in DESIGNS")
+        structure = row.iloc[-1]["file"]
+
     path = Path(structure)
     if not path.exists():
-        raise FileNotFoundError(f"{path} does not exist. Copy a file name from the `file` column of DESIGNS.")
+        raise FileNotFoundError(f"{path} does not exist. Give the index of a design, "
+                                f"or a file name from the `file` column of DESIGNS.")
     for _, row in DESIGNS.iloc[::-1].iterrows():
         if row["tool"] == "score":                  # scoring makes no structure, so it is no parent
             continue
