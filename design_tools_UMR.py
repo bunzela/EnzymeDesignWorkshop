@@ -4,7 +4,7 @@ Every tool is called the same way:
 
     run_something(input_file, output_folder)
 
-``input_file`` is the structure to work on (its path, or its ``index`` in DESIGNS),
+``input_file`` is the structure to work on, as a PDB or a CIF (its path, or its ``index`` in DESIGNS),
 ``output_folder`` a new folder to write into. Each tool prints what it measured,
 adds its results to the table ``DESIGNS`` and returns the file it made.
 
@@ -154,15 +154,38 @@ def _geometry(file, motif):
 
 # ---------------------------------------------------------------- 1. backbones
 
-def load_backbones(output_folder, source=DAY7):
-    """Copy wild-type KSI (design 0) and yesterday's backbones into output_folder and add one row for each.
+def _as_pdb(file, folder):
+    """Rosetta and LigandMPNN read PDB. A CIF is converted once into folder; a PDB is used as it is."""
+    from Bio.PDB import MMCIFParser, PDBIO
+    file = Path(file)
+    if file.suffix == ".pdb":
+        return file
+    folder = Path(folder); folder.mkdir(parents=True, exist_ok=True)
+    pdb = folder / f"{file.stem}.pdb"
+    if not pdb.exists():
+        structure = MMCIFParser(QUIET=True).get_structure("s", str(file))
+        for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are one letter
+            chain.id = letter
+        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
+    return pdb
 
-    They come from the rfd3_out folder of Day 7, and nowhere else. The catalytic residues
-    come out of the ``diffused_index_map`` in each score file. Reading it twice adds nothing
-    twice. Returns the new rows.
+
+def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
+    """Copy wild-type KSI (design 0) and yesterday's surviving backbones into output_folder as CIF
+    files and add one row for each.
+
+    Survivors are the backbones that reproduced the theozyme (insertion RMSD below max_insertion)
+    and have a clean chain (at most max_breaks chain breaks), as on Day 7. They come from the
+    rfd3_out folder of Day 7, and nowhere else. The catalytic residues come out of the
+    ``diffused_index_map`` in each score file. Once the table holds them, calling it again does nothing.
+    Returns the rows that were loaded.
     """
     import gzip, json
-    from Bio.PDB import MMCIFParser, PDBIO
+
+    loaded = DESIGNS[DESIGNS["tool"].isin(["wildtype", "rfdiffusion3"])]
+    if len(loaded):                                 # once is enough
+        print(f"already loaded: {len(loaded)} designs (wild type and backbones) are in the table, nothing to do")
+        return loaded
 
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
     source = Path(source)
@@ -177,44 +200,45 @@ def load_backbones(output_folder, source=DAY7):
     # the wild type first, as design 0, so everything can be compared with it
     if not (DESIGNS["index"] == 0).any():
         wt = INPUT / "Structures" / "ksi_holo_model_0.cif"          # Boltz-2 model of KSI with equilenin
-        pdb = out / "0000_ksi_wt.pdb"
-        structure = MMCIFParser(QUIET=True).get_structure("wt", str(wt))
-        for chain, letter in zip(structure[0], "ABCDEFGH"):
-            chain.id = letter
-        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
-        _record(0, -1, "wildtype", pdb, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
+        cif = out / "0000_ksi_wt.cif"
+        shutil.copy(wt, cif)
+        _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
         print(f"wild-type KSI added as design 0, from {wt}")
 
-    print(f"loading the backbones you made yesterday, from {source}")
+    reports = {src: json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text()) for src in cifs}
+    # a metric RFdiffusion3 could not compute is left out of the file, so missing counts as bad
+    survivors = [src for src in cifs
+                 if reports[src]["metrics"].get("insertion_rmsd", 99) < max_insertion
+                 and reports[src]["metrics"].get("n_chainbreaks", 99) <= max_breaks]
+    print(f"{len(survivors)} of {len(cifs)} backbones from {source} survive "
+          f"(insertion RMSD below {max_insertion} A, at most {max_breaks} chain breaks)")
+    if not survivors:
+        raise RuntimeError("No backbone survived. Go back to Day 7 and generate more, "
+                           "or call load_backbones with a looser max_insertion.")
 
     done = set(DESIGNS["settings"])
     new = []
-    for src in cifs:
+    for src in survivors:
         mark = f"source={src}"
         if mark in done:
             continue
         index = _next_index()
-        name = src.name.replace(".cif.gz", "")
-        pdb = out / f"{index:04d}_{name}.pdb"
+        cif = out / f"{index:04d}_{src.name.replace('.cif.gz', '')}.cif"
+        with gzip.open(src, "rb") as f_in, open(cif, "wb") as f_out:      # unzip
+            shutil.copyfileobj(f_in, f_out)
 
-        with gzip.open(src, "rt") as handle:
-            structure = MMCIFParser(QUIET=True).get_structure("bb", handle)
-        for chain, letter in zip(structure[0], "ABCDEFGH"):     # PDB chain names are one letter
-            chain.id = letter
-        io = PDBIO(); io.set_structure(structure); io.save(str(pdb))
-
-        report = json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text())
+        report = reports[src]
         motif = sorted(int("".join(c for c in str(p) if c.isdigit()))     # "A57" or 57, either way
                        for p in report["diffused_index_map"].values())
         m = report["metrics"]
-        _record(index, -1, "backbone", pdb, motif, settings=mark,
+        _record(index, -1, "rfdiffusion3", cif, motif, settings=mark,
                 insertion_rmsd=m.get("insertion_rmsd", np.nan),
                 n_chainbreaks=m.get("n_chainbreaks", np.nan),
                 ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
                 non_loop_fraction=m.get("non_loop_fraction", np.nan))
         new.append(index)
 
-    print(f"{len(new)} backbones added, {len(DESIGNS[DESIGNS.tool == 'backbone'])} in total")
+    print(f"{len(new)} backbones added, {len(DESIGNS[DESIGNS.tool == 'rfdiffusion3'])} in total")
     return DESIGNS[DESIGNS["index"].isin(new)]
 
 
@@ -228,14 +252,15 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, ca
     catalytic = _motif(path, motif, catalytic)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
-    chain = max(_parse(path), key=len).id
+    pdb = _as_pdb(path, out)                        # LigandMPNN reads PDB
+    chain = max(_parse(pdb), key=len).id
     t0 = time.time()
-    run_mpnn(pdb=path, output_folder=out, batch_size=n_sequences, temperature=temperature,
+    run_mpnn(pdb=pdb, output_folder=out, batch_size=n_sequences, temperature=temperature,
              fixed_residues=" ".join(f"{chain}{i}" for i in catalytic))
     seconds = time.time() - t0
 
     designs = []
-    for block in (out / "seqs" / f"{path.stem}.fa").read_text().split(">")[1:]:
+    for block in (out / "seqs" / f"{pdb.stem}.fa").read_text().split(">")[1:]:
         head, body = block.split("\n", 1)
         fields = dict(p.split("=", 1) for p in head.split(", ") if "=" in p)
         if "id" in fields:                          # the input sequence has no id, skip it
@@ -297,7 +322,7 @@ def run_fastdesign(input_file, output_folder, cycles=1, catalytic=None):
     catalytic = _motif(path, motif, catalytic)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
-    pose = pyrosetta.pose_from_pdb(str(path))
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, out)))     # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
     fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, catalytic))),
                               ResidueIndexSelector(str(LIG)))
@@ -331,7 +356,7 @@ def run_score(input_file, catalytic=None):
     pyrosetta, scorefxn, _ = _rosetta()
 
     parent, path, motif = _lookup(input_file)
-    pose = pyrosetta.pose_from_pdb(str(path))
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
