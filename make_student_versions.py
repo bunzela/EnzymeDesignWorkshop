@@ -434,7 +434,7 @@ DAY7 = {
     ],
     '# TODO: keep only the backbones that reproduced the theozyme and have a clean chain': [
         (r'''keep = [r for r in rows if r["insertion"] < 0.5 and r["breaks"] == 0]  # hint: filter on insertion and breaks''',
-         r'''keep = [r for r in rows if ...]  # hint: filter on insertion and breaks'''),
+         r'''keep = [r for r in rows if r["XXX"] < 10 and r["YYY"] == 1 and ...]  # hint: adjust the conditions in this list to do the filtering!'''),
     ],
     '# TODO: which backbone deserves the sequence? keep[0] is the first that survived, not the best one': [
         (r'''CHOSEN = min(keep, key=lambda r: r["insertion"])     # hint: min(keep, key=lambda r: r["insertion"])''',
