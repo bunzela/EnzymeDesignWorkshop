@@ -2,16 +2,23 @@
 
 Every tool is called the same way:
 
-    run_something(input_file, output_folder)
+    DESIGNS = run_something(file, motif, folder)
 
-``input_file`` says which structure to work on: the ``index`` of a design in DESIGNS, such as 3,
-or the path of a PDB or CIF file. ``output_folder`` is a new folder to write into. Each tool prints what it measured,
-adds its results to the table ``DESIGNS`` and returns the file it made.
+``file``    the structure to work on, from the ``file`` column of DESIGNS
+``motif``   its catalytic residues, from the ``motif`` column of DESIGNS
+``folder``  a name for a new folder inside Day8_Campaign_initial_design
 
-DESIGNS has one row per structure a tool produced. A structure that goes through
-several tools gets one row per tool, and ``parent_index`` says which row it came
-from, so the table is the family tree of everything you made. It is saved to
-``designs.csv`` after every run, so a restart of the kernel loses nothing.
+So a call reads straight out of the table:
+
+    DESIGNS = run_ligandmpnn(DESIGNS.loc[3, "file"], DESIGNS.loc[3, "motif"], "mpnn_1")
+
+Every tool prints what it measured, adds its results to DESIGNS and returns the whole table,
+so you always work on the newest version of it.
+
+DESIGNS has one row per structure a tool produced, numbered by its index. A structure that
+goes through several tools gets one row per tool, and ``parent_index`` says which row it came
+from, so the table is the family tree of everything you made. It is saved to ``designs.csv``
+after every run, so a restart of the kernel loses nothing.
 
 Nothing heavy is imported or started until you call a tool.
 """
@@ -29,36 +36,39 @@ WORK.mkdir(exist_ok=True)
 DAY7  = Path("Day7_De_novo_backbone_design") / "rfd3_out"   # what you made yesterday
 DESIGNS_FILE = WORK / "designs.csv"
 
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "fastdesign", "boltz2")
+
 # ---------------------------------------------------------------- the table
 
 TEXT  = ["tool", "file", "sequence", "motif", "settings", "timestamp", "notes"]
 FLOAT = ["time_s", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
          "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
          "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1"]
-COLUMNS = ["index", "parent_index", "tool", "file", "sequence", "motif", "settings", "time_s",
+COLUMNS = ["parent_index", "tool", "file", "sequence", "motif", "settings", "time_s",
            "timestamp", "insertion_rmsd", "n_chainbreaks", "ligand_clashes", "non_loop_fraction",
            "mpnn_confidence", "total_score", "binding", "plddt", "ptm", "iptm",
            "ca_rmsd_to_parent", "d_tyr_O1", "d_asp_O1", "notes"]
 
 
 def _empty():
-    kinds = {c: "int64" for c in ("index", "parent_index")}
+    kinds = {"parent_index": "int64"}
     kinds.update({c: "float64" for c in FLOAT})
     kinds.update({c: "object" for c in TEXT})
-    return pd.DataFrame({c: pd.Series(dtype=kinds[c]) for c in COLUMNS})
+    df = pd.DataFrame({c: pd.Series(dtype=kinds[c]) for c in COLUMNS})
+    df.index = pd.Index([], dtype="int64", name="index")
+    return df
 
 
 def _read():
     if not DESIGNS_FILE.exists():
         return _empty()
-    df = pd.read_csv(DESIGNS_FILE, keep_default_na=False, na_values=[""])
+    df = pd.read_csv(DESIGNS_FILE, index_col="index", keep_default_na=False, na_values=[""])
     for c in COLUMNS:
         if c not in df:
             df[c] = np.nan
     for c in TEXT:
         df[c] = df[c].astype(object).where(df[c].notna(), "")
-    return df[COLUMNS].astype({**{c: "int64" for c in ("index", "parent_index")},
-                               **{c: "float64" for c in FLOAT}})
+    return df[COLUMNS].astype({"parent_index": "int64", **{c: "float64" for c in FLOAT}})
 
 
 DESIGNS = _read()       # picks up where you stopped, if designs.csv is already there
@@ -67,14 +77,14 @@ DESIGNS = _read()       # picks up where you stopped, if designs.csv is already 
 def _save():
     """Write designs.csv so that it is always either the old table or the new one, never half of one."""
     tmp = DESIGNS_FILE.with_name(DESIGNS_FILE.name + ".tmp")
-    DESIGNS.to_csv(tmp, index=False)
+    DESIGNS.to_csv(tmp, index_label="index")
     with open(tmp, "rb") as f:
         os.fsync(f.fileno())
     os.replace(tmp, DESIGNS_FILE)       # one atomic step
 
 
 def _next_index():
-    return int(DESIGNS["index"].max()) + 1 if len(DESIGNS) else 1
+    return int(DESIGNS.index.max()) + 1 if len(DESIGNS) else 1
 
 
 def _record(index, parent_index, tool, file, motif, structure=True, **fields):
@@ -85,56 +95,50 @@ def _record(index, parent_index, tool, file, motif, structure=True, **fields):
     row = {c: np.nan for c in COLUMNS}
     row.update({c: "" for c in TEXT})
     row.update(fields)
-    row.update(index=index, parent_index=parent_index, tool=tool, file=str(file) if file else "",
+    row.update(parent_index=parent_index, tool=tool, file=str(file) if file else "",
                motif=" ".join(map(str, motif)) if motif else "",
                timestamp=time.strftime("%Y-%m-%d %H:%M:%S"))
-    DESIGNS.loc[len(DESIGNS)] = [row[c] for c in COLUMNS]
+    DESIGNS.loc[index] = [row[c] for c in COLUMNS]
     _save()
 
 
-def _lookup(structure):
-    """The row a structure belongs to: (index, path, motif), with -1 and None if it is not in the table.
+# ---------------------------------------------------------------- what a call gives us
 
-    ``structure`` is an index from the table, such as 3, or the path of a file.
-    """
-    if isinstance(structure, (int, np.integer)):            # an index, so the table knows the file
-        row = DESIGNS[DESIGNS["index"] == int(structure)]
-        if row.empty or not row.iloc[-1]["file"]:
-            raise KeyError(f"there is no design {structure} with a structure in DESIGNS")
-        structure = row.iloc[-1]["file"]
-
-    path = Path(structure)
+def _structure(file):
+    """The file to work on, as a path."""
+    path = Path(file)
     if not path.exists():
-        raise FileNotFoundError(f"{path} does not exist. Give the index of a design, "
-                                f"or a file name from the `file` column of DESIGNS.")
-    for _, row in DESIGNS.iloc[::-1].iterrows():
+        raise FileNotFoundError(f"{path} does not exist. Take a file name from the `file` "
+                                f"column of DESIGNS, as in DESIGNS.loc[3, 'file'].")
+    return path
+
+
+def _motif(motif):
+    """The catalytic residues, from the table as "40 112 115" or written out as [40, 112, 115]."""
+    if isinstance(motif, str):
+        motif = motif.split()
+    if motif is None:
+        raise ValueError("say which residues are catalytic, as in DESIGNS.loc[3, 'motif']")
+    return sorted(int(i) for i in motif)
+
+
+def _parent(path):
+    """The index of the row that made this file, or -1 if no tool here made it."""
+    for index, row in DESIGNS.iloc[::-1].iterrows():
         if row["tool"] == "score":                  # scoring makes no structure, so it is no parent
             continue
         if row["file"] and Path(row["file"]).resolve() == path.resolve():
-            return int(row["index"]), path, [int(x) for x in row["motif"].split()]
-    return -1, path, None
+            return int(index)
+    return -1
 
 
-def _fixed(path, motif, fixed_residues):
-    """The residues a design tool holds fixed, and the motif to record for what it makes.
-
-    fixed_residues=None holds the motif of the parent. A list holds exactly those residues.
-    """
-    if fixed_residues is not None:
-        fixed = sorted(int(i) for i in fixed_residues)
-        return fixed, (motif if motif is not None else fixed)
-    if motif is None:
-        raise KeyError(f"{path.name} is not in DESIGNS, so its catalytic residues are not known. "
-                       f"Say which positions to hold with fixed_residues=[...]")
-    return list(motif), motif
-
-
-def _span(numbers):
-    """Residue numbers as a short text for the settings column."""
-    return " ".join(map(str, numbers))
-
-
-METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "fastdesign", "boltz2")
+def _folder(name):
+    """A new folder for the results, inside Day8_Campaign_initial_design."""
+    out = Path(name)
+    if not out.is_absolute() and out.parts[:1] != WORK.parts[:1]:
+        out = WORK / out
+    out.mkdir(parents=True, exist_ok=True)
+    return out
 
 
 def _name(path):
@@ -185,8 +189,6 @@ def _geometry(file, motif):
     return out
 
 
-# ---------------------------------------------------------------- 1. backbones
-
 def _as_pdb(file, folder):
     """Rosetta and LigandMPNN read PDB. A CIF is converted once into folder; a PDB is used as it is."""
     from Bio.PDB import MMCIFParser, PDBIO
@@ -203,24 +205,24 @@ def _as_pdb(file, folder):
     return pdb
 
 
-def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
-    """Copy wild-type KSI (design 0) and yesterday's surviving backbones into output_folder as CIF
-    files and add one row for each.
+# ---------------------------------------------------------------- 1. backbones
+
+def load_backbones(folder="backbones", source=DAY7, max_insertion=0.5, max_breaks=0):
+    """Copy wild-type KSI (design 0) and yesterday's surviving backbones into folder as CIF files
+    and add one row for each. Returns DESIGNS.
 
     Survivors are the backbones that reproduced the theozyme (insertion RMSD below max_insertion)
     and have a clean chain (at most max_breaks chain breaks), as on Day 7. They come from the
     rfd3_out folder of Day 7, and nowhere else. The catalytic residues come out of the
     ``diffused_index_map`` in each score file. Once the table holds them, calling it again does nothing.
-    Returns the rows that were loaded.
     """
     import gzip, json
 
-    loaded = DESIGNS[DESIGNS["tool"].isin(["wildtype", "rfdiffusion3"])]
-    if len(loaded):                                 # once is enough
-        print(f"already loaded: {len(loaded)} designs (wild type and backbones) are in the table, nothing to do")
-        return loaded
+    if len(DESIGNS[DESIGNS["tool"].isin(["wildtype", "rfdiffusion3"])]):    # once is enough
+        print("already loaded, nothing to do")
+        return DESIGNS
 
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
+    out = _folder(folder)
     source = Path(source)
 
     cifs = sorted(source.rglob("*.cif.gz")) if source.exists() else []
@@ -231,12 +233,11 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
             f"and come back when it has finished.")
 
     # the wild type first, as design 0, so everything can be compared with it
-    if not (DESIGNS["index"] == 0).any():
-        wt = INPUT / "Structures" / "ksi_holo_model_0.cif"          # Boltz-2 model of KSI with equilenin
-        cif = out / "0000_ksi_wildtype.cif"
-        shutil.copy(wt, cif)
-        _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
-        print(f"wild-type KSI added as design 0, from {wt}")
+    wt = INPUT / "Structures" / "ksi_holo_model_0.cif"       # Boltz-2 model of KSI with equilenin
+    cif = out / "0000_ksi_wildtype.cif"
+    shutil.copy(wt, cif)
+    _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
+    print(f"wild-type KSI added as design 0, from {wt}")
 
     reports = {src: json.loads(Path(str(src).replace(".cif.gz", ".json")).read_text()) for src in cifs}
     # a metric RFdiffusion3 could not compute is left out of the file, so missing counts as bad
@@ -249,7 +250,6 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
         raise RuntimeError("No backbone survived. Go back to Day 7 and generate more, "
                            "or call load_backbones with a looser max_insertion.")
 
-    new = []
     for src in survivors:
         index = _next_index()
         cif = out / f"{index:04d}_{src.name.replace('.cif.gz', '')}_rfdiffusion3.cif"
@@ -265,30 +265,27 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
                 n_chainbreaks=m.get("n_chainbreaks", np.nan),
                 ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
                 non_loop_fraction=m.get("non_loop_fraction", np.nan))
-        new.append(index)
 
-    print(f"{len(new)} backbones added, {len(DESIGNS[DESIGNS.tool == 'rfdiffusion3'])} in total")
-    return DESIGNS[DESIGNS["index"].isin(new)]
+    print(f"{len(survivors)} backbones added as designs 1 to {_next_index() - 1}")
+    return DESIGNS
 
 
 # ---------------------------------------------------------------- 2. LigandMPNN
 
-def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, fixed_residues=None):
-    """Design sequences onto a backbone. One row per sequence; returns the most confident one's structure.
-
-    fixed_residues   residue numbers to keep, as a list such as [16, 40, 103]. None keeps the motif.
-    """
+def run_ligandmpnn(file, motif, folder, n_sequences=8, temperature=0.1):
+    """Design sequences onto a structure, holding the motif. One design per sequence. Returns DESIGNS."""
     from workshop import run_mpnn
 
-    parent, path, motif = _lookup(input_file)
-    fixed, motif = _fixed(path, motif, fixed_residues)
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
 
     pdb = _as_pdb(path, WORK / "converted")           # LigandMPNN reads PDB
     chain = max(_parse(pdb), key=len).id
     t0 = time.time()
     run_mpnn(pdb=pdb, output_folder=out, batch_size=n_sequences, temperature=temperature,
-             fixed_residues=" ".join(f"{chain}{i}" for i in fixed) or None)    # [] holds nothing
+             fixed_residues=" ".join(f"{chain}{i}" for i in motif) or None)    # [] holds nothing
     seconds = time.time() - t0
 
     designs = []
@@ -297,32 +294,32 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, fi
         fields = dict(p.split("=", 1) for p in head.split(", ") if "=" in p)
         if "id" in fields:                          # the input sequence has no id, skip it
             designs.append((int(fields["id"]), float(fields["overall_confidence"]), "".join(body.split())))
-
     if not designs:
         raise RuntimeError(f"LigandMPNN wrote no sequences into {out / 'seqs'}. "
                            f"Look at the output above for what went wrong.")
 
-    best, best_conf = None, -1
+    made = []
     for number, conf, seq in sorted(designs):
-        packed = sorted((out / "packed").glob(f"{pdb.stem}*_{number}_*.pdb"))   # anchored, or a name holding _0_ would match
+        # anchored to this structure's own name, or a name holding _0_ would match
+        packed = sorted((out / "packed").glob(f"{pdb.stem}*_{number}_*.pdb"))
         index = _next_index()
-        file = None
+        new = None
         if packed:
-            file = _file(out, index, path, "ligandmpnn", ".pdb")
-            shutil.copy(packed[0], file)
-        _record(index, parent, "ligandmpnn", file, motif, structure=bool(file), sequence=seq,
+            new = _file(out, index, path, "ligandmpnn", ".pdb")
+            shutil.copy(packed[0], new)
+        _record(index, parent, "ligandmpnn", new, motif, structure=bool(new), sequence=seq,
                 mpnn_confidence=round(conf, 4), time_s=round(seconds / len(designs), 1),
-                settings=f"n_sequences={n_sequences}, temperature={temperature}, fixed={_span(fixed)}")
-        if file and conf > best_conf:
-            best, best_conf = file, conf
+                settings=f"n_sequences={n_sequences}, temperature={temperature}")
+        made.append(index)
 
-    if best is None:
+    if not any(DESIGNS.loc[i, "file"] for i in made):
         raise RuntimeError(f"LigandMPNN wrote sequences but no packed structures into "
                            f"{out / 'packed'}, so there is nothing to design on next.")
 
-    print(f"{len(designs)} sequences added, best confidence {best_conf:.3f}")
-    print(f"most confident structure: {best}")
-    return best
+    print(f"{len(made)} designs added, {made[0]} to {made[-1]}, in {seconds:.0f} s")
+    best = DESIGNS.loc[made, "mpnn_confidence"].idxmax()
+    print(f"most confident is design {best}, {DESIGNS.loc[best, 'file']}")
+    return DESIGNS
 
 
 # ---------------------------------------------------------------- 3. Rosetta
@@ -364,11 +361,8 @@ def _energies(pose, scorefxn):
     return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
 
 
-def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
-    """Design a sequence with Rosetta FastDesign. Returns the designed structure.
-
-    fixed_residues   residue numbers to keep, as a list such as [16, 40, 103]. None keeps the motif.
-    """
+def run_fastdesign(file, motif, folder, cycles=1):
+    """Design a sequence with Rosetta FastDesign, holding the motif. Returns DESIGNS."""
     pyrosetta, scorefxn, movemap = _rosetta()
     from pyrosetta.rosetta.core.select.residue_selector import ResidueIndexSelector, OrResidueSelector
     from pyrosetta.rosetta.core.pack.task import TaskFactory
@@ -376,15 +370,16 @@ def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
         OperateOnResidueSubset, PreventRepackingRLT, IncludeCurrent)
     from pyrosetta.rosetta.protocols.denovo_design.movers import FastDesign
 
-    parent, path, motif = _lookup(input_file)
-    fixed_list, motif = _fixed(path, motif, fixed_residues)
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
 
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
     fixed = ResidueIndexSelector(str(LIG))          # the ligand always stays
-    if fixed_list:
-        held = _pose_numbers(pose, fixed_list)
+    if motif:
+        held = _pose_numbers(pose, motif)
         fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, held))), fixed)
     tf = TaskFactory()
     tf.push_back(IncludeCurrent())
@@ -405,37 +400,42 @@ def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
     total, binding = _energies(pose, scorefxn)
 
     _record(index, parent, "fastdesign", designed, motif, time_s=round(seconds, 1),
-            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}, fixed={_span(fixed_list)}")
+            total_score=round(total, 1), binding=round(binding, 1), settings=f"cycles={cycles}")
     print(f"design {index}: score {total:.1f} REU, binding {binding:.1f} REU, "
-          f"finished in {seconds:.0f} s, written to {designed}")
-    return designed
+          f"in {seconds:.0f} s, written to {designed}")
+    return DESIGNS
 
 
-def run_score(input_file):
-    """Score a structure with Rosetta, as on Day 3. Adds a row, writes no new structure."""
+def run_score(file, motif):
+    """Score a structure with Rosetta, as on Day 3. Adds a row, writes no structure. Returns DESIGNS."""
     pyrosetta, scorefxn, _ = _rosetta()
 
-    parent, path, motif = _lookup(input_file)
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+
     pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     total, binding = _energies(pose, scorefxn)
 
     index = _next_index()
     _record(index, parent, "score", path, motif,
             total_score=round(total, 1), binding=round(binding, 1))
-    print(f"design {index} (scoring of {path.name}): total {total:.1f} REU, binding {binding:.1f} REU")
-    return total, binding
+    print(f"design {index}: {path.name} scores {total:.1f} REU, binding {binding:.1f} REU")
+    return DESIGNS
 
 
 # ---------------------------------------------------------------- 4. Boltz-2
 
-def run_boltz2(input_file, output_folder):
-    """Fold the sequence of a structure back up with Boltz-2. Returns the predicted structure."""
+def run_boltz2(file, motif, folder):
+    """Fold the sequence of a structure back up with Boltz-2. Returns DESIGNS."""
     import json
     from Bio.PDB import Superimposer
     from workshop import run_boltz
 
-    parent, path, motif = _lookup(input_file)
-    out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
+    path = _structure(file)
+    motif = _motif(motif)
+    parent = _parent(path)
+    out = _folder(folder)
 
     sequence = _sequence(path)
     name = f"pred_{out.name}"
@@ -473,4 +473,5 @@ sequences:
             iptm=round(conf["iptm"], 3), ca_rmsd_to_parent=rmsd)
     print(f"design {index}: pLDDT {conf['complex_plddt']:.3f}   ipTM {conf['iptm']:.3f}   "
           f"pTM {conf['ptm']:.3f}   C-alpha RMSD to the design {rmsd} A")
-    return model
+    print(f"written to {model}")
+    return DESIGNS
