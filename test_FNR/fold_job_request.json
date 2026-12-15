@@ -1,0 +1,43 @@
+[{
+ "name": "TEST",
+ "modelSeeds": [
+  "1310105285"
+ ],
+ "sequences": [
+  {
+   "proteinChain": {
+    "sequence": "AKIGLFYGTQTGNTQMIAEKIQTAFGGADIVALHDIADAEPEDFRNYSYLIIGCPTWNIGELQADWEGFYDELEAIDFSNKKVAYFGAGDQVGYADNFGDAIGILEAKISEQGGSTVGYWPTTGYDFNESKALRGNQFVGLLIDEDNQSELTDQRIQQWVAQLRTEFDL",
+    "count": 1,
+    "useStructureTemplate": true
+   }
+  },
+  {
+   "proteinChain": {
+    "sequence": "MTQAKAKHADVPVNLYRPNAPFIGKVISNEPLVKEGGIGIVQHIKFDLTGGNLKYIEGQSIGIIPPGVDKNGKPEKLRLYSIASTRHGDDVDDKTISLCVRQLEYKHPESGETVYGVCSTYLTHIEPGSEVKITGPVGKEMLLPDDPEANVIMLATGTGIAPMRTYLWRMFKDAERAANPEYQFKGFSWLVFGVPTTPNILYKEELEEIQQKYPDNFRLTYAISREQKNPQGGRMYIQDRVAEHADELWQLIKNQKTHTYICGLRGMEEGIDAALSAAAAKEGVTWSDYQKDLKKAGRWHVETY",
+    "count": 1,
+    "useStructureTemplate": true
+   }
+  },
+  {
+   "ligand": {
+    "ligand": "CCD_NAP",
+    "count": 1
+   }
+  },
+  {
+   "ligand": {
+    "ligand": "CCD_FAD",
+    "count": 1
+   }
+  },
+  {
+   "ligand": {
+    "ligand": "CCD_FMN",
+    "count": 1
+   }
+  }
+ ],
+ "dialect": "alphafoldserver",
+ "version": 3
+}
+]
