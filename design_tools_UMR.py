@@ -527,9 +527,8 @@ def run_rosettaminimize(file, motif):
     """Minimize a structure in the Rosetta force field and score it, as on Day 7. Returns DESIGNS.
 
     Minimizing only slides the atoms downhill: no side chain is repacked and the sequence does
-    not change, so it is far quicker than a relax and moves the structure far less. Use it to
-    take the worst of a clash out before scoring; use run_rosettarelax when you want the
-    structure properly settled.
+    not change, so it is far quicker than a relax. Use it to take the worst of a clash out
+    before scoring; use run_rosettarelax when you want the structure properly settled.
 
     The minimized structure is written beside the one it came from.
     """
