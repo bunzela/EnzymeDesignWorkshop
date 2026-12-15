@@ -4,7 +4,7 @@ Every tool is called the same way:
 
     run_something(input_file, output_folder)
 
-``input_file`` is the structure to work on, as a PDB or a CIF (its path, or its ``index`` in DESIGNS),
+``input_file`` is the path of the structure to work on, a PDB or a CIF from the ``file`` column of DESIGNS,
 ``output_folder`` a new folder to write into. Each tool prints what it measured,
 adds its results to the table ``DESIGNS`` and returns the file it made.
 
@@ -94,13 +94,12 @@ def _record(index, parent_index, tool, file, motif, structure=True, **fields):
 
 def _lookup(structure):
     """The row a structure belongs to: (index, path, motif), with -1 and None if it is not in the table."""
-    if isinstance(structure, (int, np.integer)):
-        row = DESIGNS[DESIGNS["index"] == structure]
-        if row.empty:
-            raise KeyError(f"no design with index {structure}")
-        structure = row.iloc[-1]["file"]
     path = Path(structure)
+    if not path.exists():
+        raise FileNotFoundError(f"{path} does not exist. Copy a file name from the `file` column of DESIGNS.")
     for _, row in DESIGNS.iloc[::-1].iterrows():
+        if row["tool"] == "score":                  # scoring makes no structure, so it is no parent
+            continue
         if row["file"] and Path(row["file"]).resolve() == path.resolve():
             return int(row["index"]), path, [int(x) for x in row["motif"].split()]
     return -1, path, None
@@ -125,8 +124,22 @@ def _span(numbers):
     return " ".join(map(str, numbers))
 
 
-def _tag(parent, path):
-    return f"{parent:04d}" if parent >= 0 else path.stem
+METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "fastdesign", "boltz2")
+
+
+def _name(path):
+    """The name a design keeps all along its lineage: the file name without its index and its method."""
+    import re
+    stem = re.sub(r"^\d{4}_", "", Path(path).stem)
+    for method in METHODS:
+        if stem.endswith("_" + method):
+            return stem[:-len(method) - 1]
+    return stem
+
+
+def _file(folder, index, parent_path, method, suffix):
+    """folder / index_name_method.suffix, directly in the folder."""
+    return Path(folder) / f"{index:04d}_{_name(parent_path)}_{method}{suffix}"
 
 
 # ---------------------------------------------------------------- reading structures
@@ -210,7 +223,7 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
     # the wild type first, as design 0, so everything can be compared with it
     if not (DESIGNS["index"] == 0).any():
         wt = INPUT / "Structures" / "ksi_holo_model_0.cif"          # Boltz-2 model of KSI with equilenin
-        cif = out / "0000_ksi_wt.cif"
+        cif = out / "0000_ksi_wildtype.cif"
         shutil.copy(wt, cif)
         _record(0, -1, "wildtype", cif, [16, 40, 103], settings=f"source={wt}")   # Tyr16, Asp40, Asp103
         print(f"wild-type KSI added as design 0, from {wt}")
@@ -226,14 +239,10 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
         raise RuntimeError("No backbone survived. Go back to Day 7 and generate more, "
                            "or call load_backbones with a looser max_insertion.")
 
-    done = set(DESIGNS["settings"])
     new = []
     for src in survivors:
-        mark = f"source={src}"
-        if mark in done:
-            continue
         index = _next_index()
-        cif = out / f"{index:04d}_{src.name.replace('.cif.gz', '')}.cif"
+        cif = out / f"{index:04d}_{src.name.replace('.cif.gz', '')}_rfdiffusion3.cif"
         with gzip.open(src, "rb") as f_in, open(cif, "wb") as f_out:      # unzip
             shutil.copyfileobj(f_in, f_out)
 
@@ -241,7 +250,7 @@ def load_backbones(output_folder, source=DAY7, max_insertion=0.5, max_breaks=0):
         motif = sorted(int("".join(c for c in str(p) if c.isdigit()))     # "A57" or 57, either way
                        for p in report["diffused_index_map"].values())
         m = report["metrics"]
-        _record(index, -1, "rfdiffusion3", cif, motif, settings=mark,
+        _record(index, -1, "rfdiffusion3", cif, motif, settings=f"source={src}",
                 insertion_rmsd=m.get("insertion_rmsd", np.nan),
                 n_chainbreaks=m.get("n_chainbreaks", np.nan),
                 ligand_clashes=m.get("n_clashing.ligand_clashes", np.nan),
@@ -265,7 +274,7 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, fi
     fixed, motif = _fixed(path, motif, fixed_residues)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
-    pdb = _as_pdb(path, out)                        # LigandMPNN reads PDB
+    pdb = _as_pdb(path, WORK / "converted")           # LigandMPNN reads PDB
     chain = max(_parse(pdb), key=len).id
     t0 = time.time()
     run_mpnn(pdb=pdb, output_folder=out, batch_size=n_sequences, temperature=temperature,
@@ -279,19 +288,27 @@ def run_ligandmpnn(input_file, output_folder, n_sequences=8, temperature=0.1, fi
         if "id" in fields:                          # the input sequence has no id, skip it
             designs.append((int(fields["id"]), float(fields["overall_confidence"]), "".join(body.split())))
 
+    if not designs:
+        raise RuntimeError(f"LigandMPNN wrote no sequences into {out / 'seqs'}. "
+                           f"Look at the output above for what went wrong.")
+
     best, best_conf = None, -1
     for number, conf, seq in sorted(designs):
-        packed = sorted((out / "packed").glob(f"*_{number}_*.pdb"))
+        packed = sorted((out / "packed").glob(f"{pdb.stem}*_{number}_*.pdb"))   # anchored, or a name holding _0_ would match
         index = _next_index()
         file = None
         if packed:
-            file = out / f"{index:04d}_ligandmpnn_{_tag(parent, path)}.pdb"
+            file = _file(out, index, path, "ligandmpnn", ".pdb")
             shutil.copy(packed[0], file)
         _record(index, parent, "ligandmpnn", file, motif, structure=bool(file), sequence=seq,
                 mpnn_confidence=round(conf, 4), time_s=round(seconds / len(designs), 1),
                 settings=f"n_sequences={n_sequences}, temperature={temperature}, fixed={_span(fixed)}")
         if file and conf > best_conf:
             best, best_conf = file, conf
+
+    if best is None:
+        raise RuntimeError(f"LigandMPNN wrote sequences but no packed structures into "
+                           f"{out / 'packed'}, so there is nothing to design on next.")
 
     print(f"{len(designs)} sequences added, best confidence {best_conf:.3f}")
     print(f"most confident structure: {best}")
@@ -317,6 +334,21 @@ def _rosetta():
     return _ROSETTA["pyrosetta"], _ROSETTA["scorefxn"], _ROSETTA["movemap"]
 
 
+def _pose_numbers(pose, residues):
+    """PDB residue numbers to Rosetta pose numbers, which differ when a structure does not start at 1."""
+    info = pose.pdb_info()
+    if info is None:
+        return [int(i) for i in residues]
+    numbers = []
+    for i in residues:
+        hits = [n for n in range(1, pose.total_residue() + 1) if info.number(n) == int(i)]
+        if not hits:
+            raise ValueError(f"residue {i} is not in this structure, so it cannot be held fixed. "
+                             f"Use the residue numbers you see in PyMOL.")
+        numbers.append(hits[0])
+    return numbers
+
+
 def _energies(pose, scorefxn):
     total = scorefxn(pose)
     return total, total - scorefxn(pose.split_by_chain(1)) - scorefxn(pose.split_by_chain(2))
@@ -338,11 +370,12 @@ def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
     fixed_list, motif = _fixed(path, motif, fixed_residues)
     out = Path(output_folder); out.mkdir(parents=True, exist_ok=True)
 
-    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, out)))     # Rosetta reads PDB
+    pose = pyrosetta.pose_from_pdb(str(_as_pdb(path, WORK / "converted")))   # Rosetta reads PDB
     LIG  = pose.total_residue()                     # the ligand is the last residue
     fixed = ResidueIndexSelector(str(LIG))          # the ligand always stays
     if fixed_list:
-        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, fixed_list))), fixed)
+        held = _pose_numbers(pose, fixed_list)
+        fixed = OrResidueSelector(ResidueIndexSelector(",".join(map(str, held))), fixed)
     tf = TaskFactory()
     tf.push_back(IncludeCurrent())
     tf.push_back(OperateOnResidueSubset(PreventRepackingRLT(), fixed))
@@ -357,7 +390,7 @@ def run_fastdesign(input_file, output_folder, cycles=1, fixed_residues=None):
     seconds = time.time() - t0
 
     index = _next_index()
-    designed = out / f"{index:04d}_fastdesign_{_tag(parent, path)}.pdb"
+    designed = _file(out, index, path, "fastdesign", ".pdb")
     pose.dump_pdb(str(designed))
     total, binding = _energies(pose, scorefxn)
 
@@ -415,7 +448,7 @@ sequences:
     conf = json.loads((prediction / f"confidence_{name}_model_0.json").read_text())
 
     index = _next_index()
-    model = out / f"{index:04d}_boltz2_{_tag(parent, path)}.cif"
+    model = _file(out, index, path, "boltz2", ".cif")
     shutil.copy(prediction / f"{name}_model_0.cif", model)
 
     # how far the prediction is from the structure it was designed as, on the C-alpha atoms
