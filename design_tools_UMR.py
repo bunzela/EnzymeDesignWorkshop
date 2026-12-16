@@ -38,7 +38,8 @@ DESIGNS_FILE = WORK / "designs.csv"
 
 METHODS = ("wildtype", "rfdiffusion3", "ligandmpnn", "rosettadesign", "rosettarelax",
            "rosettaminimize", "boltz2", "md")
-BANNER  = 122       # every banner is this wide, so the output lines up
+BANNER  = 114       # every banner is this wide, so the output lines up. It fits the longest
+                    # line we make, RosettaMinimize on the longest file name, with three = to spare
 
 # ---------------------------------------------------------------- the table
 
