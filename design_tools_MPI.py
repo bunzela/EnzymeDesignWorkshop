@@ -775,7 +775,14 @@ def run_md(file, motif, folder, prod_ns=1.0, heat_ps=100, save_ps=10):
     index = _next_index()
     trajectory = _file(out, index, path, "md", ".pdb")
     frames = mdt.load(str(out / "trajectory.dcd"), top=str(out / "system.pdb"))
-    frames.atom_slice(frames.topology.select("protein or resname EQU")).save_pdb(str(trajectory))
+    # The box wraps whatever leaves it, so the ligand can end up a whole box away from its own
+    # protein. Make the molecules whole around the protein first, then drop the water and the
+    # ions, then put every frame on top of the first so the thing sits still in PyMOL.
+    frames.image_molecules(inplace=True,
+                           anchor_molecules=[max(frames.topology.find_molecules(), key=len)])
+    frames = frames.atom_slice(frames.topology.select("protein or resname EQU"))
+    frames.superpose(frames, 0, atom_indices=frames.topology.select("name CA"))
+    frames.save_pdb(str(trajectory))
 
     _record(index, parent, "md", trajectory, motif, time_s=round(seconds, 1),
             settings=f"prod_ns={prod_ns}, heat_ps={heat_ps}, save_ps={save_ps}")
