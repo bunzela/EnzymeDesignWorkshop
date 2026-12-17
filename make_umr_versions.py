@@ -320,6 +320,33 @@ run_rfd3(spec=alt_file, output_folder=alt_out, n_designs=N_DESIGNS)"""),
 DAY8 = []       # the notebooks are the same; what differs is design_tools_MPI.py against
                 # design_tools_UMR.py, and the toolbox swap below is global
 
+PLAIN = ["Day9_Prepared_MD"]    # instructor tools, with no solutions and student split
+
+
+def build_plain(stem):
+    """The same cohort swap for a notebook that has no solutions and student versions."""
+    src, dst = f"{stem}_MPI.ipynb", f"{stem}_UMR.ipynb"
+    raw = Path(src).read_text()
+    nb = json.loads(raw)
+    for c in nb["cells"]:
+        text = "".join(c["source"])
+        text = text.replace("design_tools_MPI", "design_tools_UMR")
+        text = text.replace("Raven only, it needs a GPU.", "It runs on a cloud GPU.")
+        c["source"] = text.splitlines(keepends=True)
+    nb["cells"] = [c for c in nb["cells"] if "please run on RAVEN" not in "".join(c["source"])]
+    add_shell_line(next(c for c in nb["cells"] if c["cell_type"] == "code"))
+    for c in nb["cells"]:
+        if c["cell_type"] != "code":
+            continue
+        s = "".join(c["source"])
+        ast.parse(s)
+        for bad in ("CONDA_EXE", "MPNN_ENV", "MPNN_DIR", "RFD3_ENV", "/opt/", "design_tools_MPI"):
+            if bad in s:
+                sys.exit(f"{dst}: {bad} is still in a code cell")
+    Path(dst).write_text(json.dumps(nb, indent=1, ensure_ascii=False) + ("\n" if raw.endswith("\n") else ""))
+    print(f"{dst}: built")
+
+
 BUILDS = [
     ("Day1_Introduction_to_Python_and_PyMOL", DAY1),
     ("Day3_Physics_based_structure_analysis", DAY3),
@@ -400,3 +427,5 @@ def build(stem, ops):
 if __name__ == "__main__":
     for stem, ops in BUILDS:
         build(stem, ops)
+    for stem in PLAIN:
+        build_plain(stem)
